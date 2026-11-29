@@ -15,16 +15,25 @@ import React from "react";
 import { VodService, FileService } from "../../bindings/LiveClient"
 import { Events } from '@wailsio/runtime'
 import { Link } from "react-router-dom"
+import { selectPlayback, selectTime, usePlayer } from "@videojs/react";
 
 export function ClipVod({ filename }) {
     const [sliderValue, setSliderValue] = React.useState<number[]>([1, 30])
     const minDistance = 2;
+
+    const seeker = usePlayer(selectTime);
+    const player = usePlayer(selectPlayback);
     
-    const handleSliderChange = (event: Event, newValue: number[], activeThumb: number) => {
+    const handleSliderChange = async (event: Event, newValue: number[], activeThumb: number) => {
         if (activeThumb === 0) {
             setSliderValue([ Math.min(newValue[0], sliderValue[1] - minDistance), sliderValue[1] ]);
         } else {
             setSliderValue([ sliderValue[0], Math.max(newValue[1], sliderValue[0] + minDistance) ]);
+        }
+
+        if (seeker && player) {
+            await seeker?.seek(sliderValue[0])
+            player.play();
         }
     }
 

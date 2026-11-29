@@ -60,8 +60,7 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 
 		log.Printf("DeleteFile: Deleted %v successfully.", path)
 		return true
-	case "clips":
-		// also delete a clip's thumbnail
+	case "clips": // also delete a clip's thumbnail
 		thumbnailPath := fmt.Sprintf("%s%s", THUMBPATH, strings.Replace(filename, "mp4", "webp", 1))
 		err := os.Remove(thumbnailPath)
 

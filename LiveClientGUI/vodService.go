@@ -171,33 +171,16 @@ func (g *VodService) RemuxVODs() error {
 		}
 	}
 
-	var wg sync.WaitGroup
-
-	// remux all vods at once
-	for _, args := range commands {
-		wg.Go(func() {
-			cmd := exec.Command(args[0], args[1:]...)
-			err := cmd.Run()
-
-			if err != nil {
-				log.Printf("RemuxVODs: Failed to remux VOD: %v", err)
-				return
-			}
-		})
+	// remux max of 5 vods at once
+	const batch = 5
+	for i := 0; i < len(commands); i += batch {
+		end := min(i+batch, len(commands))
+		remuxBatch(commands[i:end])
 	}
 
-	wg.Wait()
-
+	// check if .mp4 exists before updating database
 	for _, vod := range nonMp4Vods {
-		// check if .mp4 exists before deleting original video & updating database
 		if _, err := os.Stat(vod["newPath"]); err == nil {
-			err := os.Remove(vod["oldPath"])
-
-			if err != nil {
-				log.Printf("RemuxVODs: Failed to delete %s: %v", vod["oldPath"], err)
-				continue
-			}
-
 			_, err = tx.ExecContext(ctx, "UPDATE videos SET Filename = (?) WHERE Filename = (?)", vod["newName"], vod["oldName"])
 
 			if err != nil {
@@ -213,6 +196,31 @@ func (g *VodService) RemuxVODs() error {
 	}
 
 	return nil
+}
+
+func remuxBatch(commands [][]string) {
+	var wg sync.WaitGroup
+
+	for _, args := range commands {
+		wg.Go(func() {
+			cmd := exec.Command(args[0], args[1:]...)
+			err := cmd.Run()
+
+			if err != nil {
+				log.Printf("RemuxBatch: Failed to remux VOD: %v", err)
+				panic(err)
+			}
+
+			// delete original vod if remux is successful
+			err = os.Remove(args[2])
+
+			if err != nil {
+				log.Printf("RemuxBatch: Failed to delete %s: %v", args[2], err)
+			}
+		})
+	}
+
+	wg.Wait()
 }
 
 func (g *VodService) ListEvents(filename string) []map[string]any {
