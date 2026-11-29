@@ -17,7 +17,7 @@ export function App() {
       <Routes>
         <Route path="/" element={<Layout />} >
           <Route index element={<VodTable />} />
-          <Route path="watch" element={ <WatchVod /> } />
+          <Route path="vod/watch" element={ <WatchVod /> } />
 
           <Route path="clip">
             <Route index element={<ClipGrid />} />

@@ -6,20 +6,14 @@ import TableCell from '@mui/material/TableCell'
 import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogContentText from '@mui/material/DialogContentText';
-import DialogTitle from '@mui/material/DialogTitle';
+import { DeleteItem } from "../../components/ui/interactFileButton"
+import { VodService } from "../../../bindings/LiveClient"
+import { useNavigate } from 'react-router-dom'
 import IconButton from '@mui/material/IconButton';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import StarIcon from '@mui/icons-material/Star';
-import DeleteIcon from '@mui/icons-material/Delete';
 import React from 'react'
-import Button from '@mui/material/Button';
 import Avatar from '@mui/material/Avatar';
-import { VodService, FileService } from "../../../bindings/LiveClient"
-import { useNavigate } from 'react-router-dom'
 
 export default function VodTable() {
   const [vods, setVods] = React.useState<Array<Record<string, any>>>([]);
@@ -37,18 +31,6 @@ export default function VodTable() {
     const newFavs = await VodService.UpdateFavorites(filename)
 
     if (newFavs) { setFavs(newFavs) }
-  }
-
-  const [deleteTarget, setTarget] = React.useState<Record<string, null | any>>({"Open": false, "Folder": null, "Filename": null});
-  const handleSetTarget = (open: boolean, folder: null | string, filename: null | string) => { 
-    setTarget({ "Open": open, "Folder": folder, "Filename": filename })
-  }
-
-  const handleDelVod = async (folder: string, filename: string) => {
-    await FileService.DeleteFile(folder, filename)
-    const data = await VodService.ListVODs()
-    setVods(data as Array<Record<string, any>>)
-    handleSetTarget(false, null, null)
   }
 
   function formatVodCell(value: string) {
@@ -70,9 +52,8 @@ export default function VodTable() {
   }
 
   const navigate = useNavigate();
-
   function handleNavigate(filename: string) {
-    navigate(`./watch?filename=${filename}`, {relative: "route"});
+    navigate(`./vod/watch?filename=${filename}`, {relative: "route"});
   }
 
   return (
@@ -109,11 +90,7 @@ export default function VodTable() {
                       { favs.includes(vod.Filename) ? <StarIcon /> : <StarBorderIcon /> }
                     </IconButton>
                     
-                    <IconButton aria-label='Delete VOD' 
-                      onClick={(e) => {e.stopPropagation(); handleSetTarget(true, 'vods', vod.Filename);}}
-                    >
-                      <DeleteIcon />
-                    </IconButton>
+                    <DeleteItem filename={vod.Filename} folder="vods" />
                   </TableCell>
                 </TableRow>
               ))}
@@ -121,17 +98,6 @@ export default function VodTable() {
           </Table>
         </TableContainer>
       </Paper>
-
-      <Dialog open={deleteTarget.Open} onClose={() => handleSetTarget(false, null, null)}>
-        <DialogTitle>Delete {deleteTarget.Filename} from {deleteTarget.Folder}?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>Deleted VODs and associated events can't be recovered!</DialogContentText>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => handleDelVod(deleteTarget.Folder, deleteTarget.Filename)}>Yes</Button>
-          <Button onClick={() => handleSetTarget(false, null, null)} autoFocus>No</Button>
-        </DialogActions>
-      </Dialog>
     </>
   );
 }

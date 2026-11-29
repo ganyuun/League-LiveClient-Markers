@@ -4,17 +4,9 @@ import Card from '@mui/material/Card'
 import CardContent from '@mui/material/CardContent'
 import CardMedia from '@mui/material/CardMedia'
 import CardActionArea from '@mui/material/CardActionArea'
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogContentText from '@mui/material/DialogContentText';
-import DialogTitle from '@mui/material/DialogTitle';
 import CardActions from '@mui/material/CardActions'
-import DeleteIcon from '@mui/icons-material/Delete';
-import FolderOpenIcon from '@mui/icons-material/FolderOpen';
-import Button from '@mui/material/Button';
-import IconButton from '@mui/material/IconButton';
-import { ClipService, FileService } from "../../../bindings/LiveClient"
+import { DeleteItem, RevealItem } from "../../components/ui/interactFileButton"
+import { ClipService } from "../../../bindings/LiveClient"
 import { useNavigate } from "react-router";
 import '@videojs/react/video/skin.css';
 import React from 'react'
@@ -26,26 +18,8 @@ export default function ClipGrid() {
         ClipService.ListClips().then((data) => { setClips(data as Array<Record<string, any>>) })
     });
 
-    const [deleteTarget, setTarget] = React.useState<Record<string, null | any>>({ "Open": false, "Folder": null, "Filename": null });
-    const handleSetTarget = (open: boolean, folder: null | string, filename: null | string) => { setTarget({ "Open": open, "Folder": folder, "Filename": filename }) }
-
-    const handleDelClip = async (folder: string, filename: string) => {
-        await FileService.DeleteFile(folder, filename)
-        const data = await ClipService.ListClips()
-        setClips(data as Array<Record<string, any>>)
-        handleSetTarget(false, folder, filename)
-    }
-
     const navigate = useNavigate();
-
-    function handleNavigate(filename: string) {
-        navigate(
-            `./watch?filename=${filename}`,
-            {
-                relative: "route"
-            }
-        );
-    }
+    function handleNavigate(filename: string) { navigate(`./watch?filename=${filename}`, {relative: "route"}); }
 
     return (
         <>
@@ -60,28 +34,13 @@ export default function ClipGrid() {
                             </CardContent>
                         </CardActionArea>
 
-                        <CardActions>
-                            <IconButton onClick={() => handleSetTarget(true, 'clips', clip.Filename)}>
-                                <DeleteIcon />
-                            </IconButton>
-                            <IconButton onClick={() => FileService.RevealFile('clips', clip.Filename)}>
-                                <FolderOpenIcon />
-                            </IconButton>
+                        <CardActions sx={{ justifyContent: "flex-end" }}>
+                            <DeleteItem folder="clips" filename={clip.Filename} />
+                            <RevealItem folder="clips" filename={clip.Filename} />
                         </CardActions>
                     </Card>
                 ))}
             </Box>
-
-            <Dialog open={deleteTarget.Open} onClose={() => handleSetTarget(false, null, null)}>
-                <DialogTitle>Delete {deleteTarget.Filename} from {deleteTarget.Folder}?</DialogTitle>
-                <DialogContent>
-                    <DialogContentText>Deleted clips can't be recovered!</DialogContentText>
-                </DialogContent>
-                <DialogActions>
-                    <Button onClick={() => handleDelClip(deleteTarget.Folder, deleteTarget.Filename)}>Yes</Button>
-                    <Button onClick={() => handleSetTarget(false, null, null)} autoFocus>No</Button>
-                </DialogActions>
-            </Dialog>
         </>
     )
 }
