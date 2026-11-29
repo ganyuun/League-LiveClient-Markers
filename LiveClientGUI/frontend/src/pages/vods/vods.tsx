@@ -6,7 +6,6 @@ import TableCell from '@mui/material/TableCell'
 import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import TablePagination from '@mui/material/TablePagination';
 import Dialog from '@mui/material/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
@@ -20,7 +19,7 @@ import React from 'react'
 import Button from '@mui/material/Button';
 import Avatar from '@mui/material/Avatar';
 import { VodService, FileService } from "../../../bindings/LiveClient"
-import { Link, useNavigate } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 export default function VodTable() {
   const [vods, setVods] = React.useState<Array<Record<string, any>>>([]);

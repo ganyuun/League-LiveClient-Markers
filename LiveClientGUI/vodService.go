@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
 	"fmt"
@@ -8,8 +9,12 @@ import (
 	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 
@@ -31,7 +36,7 @@ func (g *VodService) ListVODs() []map[string]any {
 		log.Fatal(err)
 	}
 
-	rows, err := db.Query("SELECT Filename, Champion, KDA, Gamemode, Result FROM videos ORDER BY Filename DESC")
+	rows, err := db.Query("SELECT Filename, Champion, KDA, Gamemode, Result FROM videos WHERE Status = (?) ORDER BY Filename DESC", "Active")
 
 	if err != nil {
 		log.Fatal(err)
@@ -147,7 +152,9 @@ func (g *VodService) RemuxVODs() error {
 		return err
 	}
 
-	// remux every non .mp4 so that it can be streamed in GUI
+	nonMp4Vods := []map[string]string{}
+	commands := [][]string{}
+
 	for _, vod := range vodInfo {
 		if !strings.Contains(vod.Name(), ".mp4") {
 			oldPath := fmt.Sprintf("%s%s", VODPATH, vod.Name()) // ex. "./vods/something.mkv"
@@ -155,28 +162,48 @@ func (g *VodService) RemuxVODs() error {
 			newName := fmt.Sprintf("%s.mp4", baseName)          // "something.mp4"
 			newPath := fmt.Sprintf("%s%s", VODPATH, newName)    // ex. "./vods/something.mp4"
 
-			cmd := exec.Command(FFMPEGPATH, "-i", oldPath, "-movflags", "+faststart", "-c", "copy", newPath)
+			nonMp4Vods = append(nonMp4Vods, map[string]string{
+				"oldName": vod.Name(),
+				"newName": fmt.Sprintf("%s.mp4", baseName),
+				"oldPath": oldPath,
+				"newPath": newPath})
+			commands = append(commands, []string{FFMPEGPATH, "-i", oldPath, "-movflags", "+faststart", "-c", "copy", newPath})
+		}
+	}
+
+	var wg sync.WaitGroup
+
+	// remux all vods at once
+	for _, args := range commands {
+		wg.Go(func() {
+			cmd := exec.Command(args[0], args[1:]...)
 			err := cmd.Run()
 
 			if err != nil {
-				log.Fatalf("RemuxVODs: Failed to remux %s: %v", vod.Name(), err)
-				return err
+				log.Printf("RemuxVODs: Failed to remux VOD: %v", err)
+				return
+			}
+		})
+	}
+
+	wg.Wait()
+
+	for _, vod := range nonMp4Vods {
+		// check if .mp4 exists before deleting original video & updating database
+		if _, err := os.Stat(vod["newPath"]); err == nil {
+			err := os.Remove(vod["oldPath"])
+
+			if err != nil {
+				log.Printf("RemuxVODs: Failed to delete %s: %v", vod["oldPath"], err)
+				continue
 			}
 
-			_, err = tx.ExecContext(ctx, "UPDATE videos SET Filename = (?) WHERE Filename = (?)", newName, vod.Name())
+			_, err = tx.ExecContext(ctx, "UPDATE videos SET Filename = (?) WHERE Filename = (?)", vod["newName"], vod["oldName"])
+
 			if err != nil {
 				log.Printf("RemuxVODs: Failed to update videos table: %v", err)
 				return err
 			}
-
-			err = os.Remove(oldPath)
-
-			if err != nil {
-				log.Printf("RemuxVODs: Failed to delete %s: %v", oldPath, err)
-				return err
-			}
-
-			log.Printf("RemuxVODs: Successfully remuxed: %s -> %s.", oldPath, newPath)
 		}
 	}
 
@@ -223,4 +250,106 @@ func (g *VodService) ListEvents(filename string) []map[string]any {
 	}
 
 	return events
+}
+
+func (g *VodService) GetVodLength(filename string) float64 {
+	path := fmt.Sprintf("%s%s", VODPATH, filename)
+
+	_, err := os.Stat(path)
+
+	if err != nil {
+		log.Printf("GetVodLength: Failed to check if %s exists: %v", path, err)
+		return 0
+	}
+
+	cmd := exec.Command(FFPROBEPATH, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path)
+	output, err := cmd.CombinedOutput()
+
+	if err != nil {
+		log.Printf("GetVodLength: Failed to check duration of %s: %v", path, err)
+		return 0
+	}
+
+	output = []byte(strings.ReplaceAll(string(output), "\r\n", ""))
+
+	duration, err := strconv.ParseFloat(string(output), 64)
+
+	if err != nil {
+		log.Printf("GetVodLength: Failed to convert FFPROBE output to float: %v", err)
+	}
+
+	return duration
+}
+
+func (g *VodService) ClipVod(filename string, startEnd []float64) {
+	path := fmt.Sprintf("%s%s", VODPATH, filename)
+	_, err := os.Stat(path)
+
+	if err != nil {
+		log.Fatalf("ClipVod: Failed to check if %s exists: %v", path, err)
+	}
+
+	clipName := fmt.Sprintf("clip_%s.mp4", time.Now().Format("2006-01-02 15-04-05"))
+	clipPath := fmt.Sprintf("%s%s", CLIPPATH, clipName)
+	clipDuration := startEnd[1] - startEnd[0]
+
+	cmd := exec.Command(FFMPEGPATH, "-y", "-hide_banner", "-loglevel", "error",
+		"-progress", "pipe:1",
+		"-stats", "-ss", fmt.Sprintf("%.3f", startEnd[0]), "-to", fmt.Sprintf("%.3f", startEnd[1]),
+		"-i", path, clipPath)
+
+	stdout, err := cmd.StdoutPipe()
+
+	if err != nil {
+		log.Fatalf("ClipVod: Encountered error creating stdoutpipe: %v", err)
+	}
+
+	if err := cmd.Start(); err != nil {
+		log.Fatalf("ClipVod: Failed to clip %s: %v", path, err)
+	}
+
+	scanner := bufio.NewScanner(stdout)
+	for scanner.Scan() {
+		line := scanner.Text()
+
+		if strings.Contains(line, "time=") {
+			// example ffmpeg output line: "frame=   60 fps=0.0 q=-1.0 Lsize=     743KiB time=00:00:00.96 bitrate=6295.4kbits/s speed=1.13x elapsed=0:00:00.85"
+			time, _ := strings.CutPrefix(line, "time=")
+			time, _ = strings.CutSuffix(time, " ")
+
+			if time != "N/A" {
+				// ffmpeg stdout time format: "time=00:00:00.00"
+				separated := strings.Split(time, ":")
+
+				if len(separated) > 1 {
+					min, err := strconv.ParseFloat(separated[1], 64)
+
+					if err != nil {
+						fmt.Printf("ClipVod: Failed to parse FFmpeg output for minutes: %v", err)
+						continue
+					}
+
+					seconds, err := strconv.ParseFloat(separated[2], 64)
+
+					if err != nil {
+						fmt.Printf("ClipVod: Failed to parse FFmpeg output for seconds: %v", err)
+						continue
+					}
+
+					progress := (((min * 60) + seconds) / clipDuration) * 100
+					application.Get().Event.Emit(
+						"clipProgress",
+						ClipProgress{Progress: fmt.Sprintf("%.0f", progress)})
+				}
+			}
+		}
+	}
+
+	if err := scanner.Err(); err != nil {
+		log.Fatalf("ClipVod: Encountered error with stdout scanner: %v", err)
+	}
+
+	application.Get().Event.Emit(
+		"ClipComplete",
+		ClipComplete{ClipName: clipName})
 }

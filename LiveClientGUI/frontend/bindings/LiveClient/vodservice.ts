@@ -5,8 +5,16 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
+export function ClipVod(filename: string, startEnd: number[] | null): $CancellablePromise<void> {
+    return $Call.ByID(2552353215, filename, startEnd);
+}
+
 export function GetFavorites(): $CancellablePromise<string[] | null> {
     return $Call.ByID(1883807413);
+}
+
+export function GetVodLength(filename: string): $CancellablePromise<number> {
+    return $Call.ByID(1831044377, filename);
 }
 
 export function ListEvents(filename: string): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {

@@ -11,3 +11,8 @@ export {
     MediaService,
     VodService
 };
+
+export type {
+    ClipComplete,
+    ClipProgress
+} from "./models.js";

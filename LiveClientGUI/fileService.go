@@ -6,13 +6,16 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"strings"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	_ "modernc.org/sqlite"
 )
 
-type FileService struct{}
+type FileService struct {
+	app *application.App
+}
 
 func NewFileService() *FileService {
 	return &FileService{}
@@ -21,7 +24,8 @@ func NewFileService() *FileService {
 func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) {
 	path := fmt.Sprintf("%s/%s/%s", ROOT, folder, filename)
 
-	if folder == "vods" {
+	switch folder {
+	case "vods":
 		db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 		if err != nil {
@@ -56,6 +60,14 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 
 		log.Printf("DeleteFile: Deleted %v successfully.", path)
 		return true
+	case "clips":
+		// also delete a clip's thumbnail
+		thumbnailPath := fmt.Sprintf("%s%s", THUMBPATH, strings.Replace(filename, "mp4", "webp", 1))
+		err := os.Remove(thumbnailPath)
+
+		if err != nil {
+			log.Printf("DeleteFile: Failed to delete thumbnail %s: %v", thumbnailPath, err)
+		}
 	}
 
 	err := os.Remove(path)

@@ -17,7 +17,7 @@
     "@mui/material": "^9.5.0",
     "@videojs/hlsjs-video": "^10.7.0",
     "@videojs/react": "^10.7.0",
-    "@wailsio/runtime": "3.0.0",
+    "@wailsio/runtime": "^3.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"

@@ -75,6 +75,14 @@ func assetMiddleware() application.Middleware {
 	}
 }
 
+type ClipProgress struct {
+	Progress string `json:"Progress"`
+}
+
+type ClipComplete struct {
+	ClipName string `json:"ClipName"`
+}
+
 func main() {
 	mediaService, err := NewMediaService()
 	if err != nil {
@@ -96,6 +104,9 @@ func main() {
 		},
 	})
 
+	application.RegisterEvent[ClipProgress]("clipProgress")
+	application.RegisterEvent[ClipComplete]("clipComplete")
+
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "LiveClient",
 		Width:            1100,
@@ -114,21 +125,13 @@ func main() {
 		log.Fatal(err)
 	}
 
-	if migrationNeeded, err := MigrateSQLite(); err == nil {
-		if migrationNeeded == true {
-			log.Print("Main: SQLite migration successful")
-		}
-	} else {
-		log.Fatal(err)
-	}
-
-	if err := NewVodService().RemuxVODs(); err != nil {
-		log.Fatal(err)
-	}
-
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "gui":
+			if err := NewVodService().RemuxVODs(); err != nil {
+				log.Fatal(err)
+			}
+
 			err := app.Run()
 
 			if err != nil {
@@ -138,6 +141,10 @@ func main() {
 			StartMarkers()
 		}
 	} else {
+		if err := NewVodService().RemuxVODs(); err != nil {
+			log.Fatal(err)
+		}
+
 		err := app.Run()
 
 		if err != nil {

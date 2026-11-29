@@ -7,16 +7,18 @@ import TableCell from '@mui/material/TableCell'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
 import TablePagination from '@mui/material/TablePagination';
+import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton';
 import LaunchIcon from '@mui/icons-material/Launch';
 import { CSSProperties } from "@mui/material/styles";
 import { Video, VideoSkin } from "@videojs/react/video";
-import { Container, createPlayer, timeFeature, volumeFeature, playbackFeature, selectTime,
+import { createPlayer, timeFeature, volumeFeature, playbackFeature, selectTime,
     usePlayer, controlsFeature, pipFeature, fullscreenFeature, 
     selectPlayback} from '@videojs/react'
 import { useSearchParams } from "react-router-dom";
 import { MediaService, VodService } from '../../../bindings/LiveClient'
 import React from "react";
+import { ClipVod } from '../../components/clipVod'
 
 const { Player } = createPlayer({
     features: [volumeFeature, timeFeature, playbackFeature, controlsFeature, pipFeature, fullscreenFeature]
@@ -35,9 +37,11 @@ function SeekVod({ seconds }: { seconds: number }) {
     };
 
     return (
-        <IconButton onClick={handleSeek} disabled={!seeker}>
-            <LaunchIcon />
-        </IconButton>
+        <Tooltip title="Jump to event">
+            <IconButton onClick={handleSeek} disabled={!seeker}>
+                <LaunchIcon />
+            </IconButton>
+        </Tooltip>
     )
 }
 
@@ -84,7 +88,7 @@ export function WatchVod() {
         <>
             <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
 
-            <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 3 }}>
+            <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 3, marginBottom: 3 }}>
                 <Player>
                     <VideoSkin style={{ 
                         width: "60%", height: "70%", marginBottom: 6, 
@@ -126,6 +130,10 @@ export function WatchVod() {
                             sx={{ width: 'fit-content' }}
                         />
                     </Paper>
+                    
+                    <Box sx={{ width: "100%" }}>
+                        <ClipVod filename={filename} />
+                    </Box>
                 </Player>
             </Box>
         </>
@@ -143,6 +151,8 @@ export function WatchVod() {
                 </Player>
 
                 <Typography variant="body1">No events found for this VOD.</Typography>
+
+                <ClipVod filename={filename} />
             </Box>
         </>
     )
