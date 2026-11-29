@@ -262,33 +262,19 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 		} else {
 			for i := range 6 {
 				if i == 5 {
-					exists, err := Exists(SETTINGSPATH)
+					settings, err := NewSettingsService().ReadSettings()
 
 					if err != nil {
-						return "", "", "", false, errors.New("Failed to get the player's information 5 times, and failed to fallback on player's saved username.")
+						return "", "", "", false, errors.New("Failed to get the player's info from API & fallback on saved username")
 					}
 
-					if exists {
-						type settingsFile struct {
-							Username string `json:"username"`
-						}
+					username, ok := settings["username"].(string)
 
-						var settings settingsFile
-
-						f, err := os.ReadFile(SETTINGSPATH)
-
-						if err != nil {
-							return "", "", "", false, errors.New("Failed to get the player's information 5 times, and failed to read settings to fallback on player's saved username.")
-						}
-
-						err = json.Unmarshal(f, &settings)
-
-						if err != nil {
-							return "", "", "", false, errors.New("Failed to get the player's information 5 times, and failed to unmarshal settings to fallback on player's saved username.")
-						}
-
-						return settings.Username, "", "", false, nil
+					if !ok {
+						return "", "", "", false, errors.New("Failed to get player info from API & read settings to fallback on saved username")
 					}
+
+					return username, "", "", false, nil
 				}
 
 				time.Sleep(1 * time.Second)
@@ -324,41 +310,21 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 	}
 
 	// check if activePlayer name matches what's saved in settings
-	if exist, err := Exists(SETTINGSPATH); exist && err == nil {
-		var settings map[string]any
+	settings, err := NewSettingsService().ReadSettings()
 
-		f, err := os.ReadFile(SETTINGSPATH)
+	if err != nil {
+		log.Fatalf("getPlayerInfo: Failed to read settings: %v", err)
+	}
 
-		if err != nil {
-			log.Fatal("getPlayerInfo: Failed to open settings file!")
-		}
+	if settings["username"] != info.ActivePlayer.RiotName || settings["tagline"] != info.ActivePlayer.Tagline {
+		settings["username"] = info.ActivePlayer.RiotName
+		settings["tagline"] = info.ActivePlayer.Tagline
 
-		err = json.Unmarshal(f, &settings)
-
-		if err != nil {
-			log.Fatal("getPlayerInfo: Failed to unmarshal settings file!")
-		}
-
-		if settings["username"] != info.ActivePlayer.RiotName || settings["tagline"] != info.ActivePlayer.Tagline {
-			settings["username"] = info.ActivePlayer.RiotName
-			settings["tagline"] = info.ActivePlayer.Tagline
-			settingsJSON, err := json.Marshal(settings)
-
-			if err != nil {
-				log.Fatal("getPlayerInfo: Failed to marshal settings!")
-			}
-
-			os.WriteFile(SETTINGSPATH, settingsJSON, 0666)
-		}
-	} else {
-		var settings = map[string]any{"username": info.ActivePlayer.RiotName, "tagline": info.ActivePlayer.Tagline, "vodFolderSizeLimit": 50}
-		settingsJSON, err := json.Marshal(settings)
+		err := NewSettingsService().UpdateSettings(settings)
 
 		if err != nil {
-			log.Fatal("getPlayerInfo: Failed to marshal new settings file!")
+			log.Fatalf("getPlayerInfo: Failed to update settings: %v", err)
 		}
-
-		os.WriteFile(SETTINGSPATH, settingsJSON, 0666)
 	}
 
 	var overview eventOverview
@@ -568,84 +534,29 @@ func writeToFile(filenameCh chan string, champ string, mode string, events []con
 }
 
 func getGameResult(client *http.Client) (result string, err error) {
-	time.Sleep(3 * time.Second)
+	time.Sleep(5 * time.Second)
 
-	if result, err := Exists(SETTINGSPATH); result == true && err == nil {
-		var settings map[string]any
+	settings, err := NewSettingsService().ReadSettings()
 
-		f, err := os.ReadFile(SETTINGSPATH)
+	if err != nil {
+		return "", err
+	}
+
+	var apiResponse map[string]any
+	puuid := settings["puuid"]
+
+	if puuid == "" {
+		bodyJSON, err := json.Marshal(map[string]any{"username": settings["username"], "tagline": settings["tagline"]})
 
 		if err != nil {
-			log.Print("writeToFile: Failed to read settings file.", err)
+			log.Print("writeToFile: Failed to marshal body for requesting PUUID!")
 			return "", err
 		}
 
-		err = json.Unmarshal(f, &settings)
+		resp, err := client.Post("https://cxnf2smlr4hax5zunln6dte5iq0sobsi.lambda-url.us-east-2.on.aws/getpuuid", "application/json", bytes.NewReader(bodyJSON))
 
 		if err != nil {
-			log.Print("writeToFile: Failed to unmarshal settings JSON file.", err)
-			return "", err
-		}
-
-		var apiResponse map[string]any
-
-		// request user PUUID from Riot API if it's not saved in settings yet, then update the file
-		if _, ok := settings["puuid"]; !ok {
-			body := map[string]any{"username": settings["username"], "tagline": settings["tagline"]}
-			bodyJSON, err := json.Marshal(body)
-
-			if err != nil {
-				log.Print("writeToFile: Failed to marshal body for requesting PUUID!")
-				return "", err
-			}
-
-			resp, err := client.Post("https://cxnf2smlr4hax5zunln6dte5iq0sobsi.lambda-url.us-east-2.on.aws/getpuuid", "application/json", bytes.NewReader(bodyJSON))
-
-			if err != nil {
-				log.Print("writeToFile: Failed to POST request for user PUUID!")
-				return "", err
-			}
-
-			defer resp.Body.Close()
-
-			if resp.StatusCode == http.StatusOK {
-				err = json.NewDecoder(resp.Body).Decode(&apiResponse)
-
-				if err != nil {
-					log.Print("writeToFile: Failed to decode API response for User's PUUID!")
-					return "", err
-				}
-
-				settings["puuid"] = apiResponse["puuid"]
-			}
-
-			settingsJSON, err := json.Marshal(settings)
-
-			if err != nil {
-				return "", err
-			}
-
-			err = os.WriteFile(SETTINGSPATH, settingsJSON, 0666)
-
-			if err != nil {
-				log.Print("getGameResult: Failed to write PUUID to settings file.")
-				return "", err
-			}
-		}
-
-		// request whether latest game was a win or loss
-		body := map[string]any{"username": settings["username"], "tagline": settings["tagline"], "puuid": settings["tagline"]}
-		bodyJSON, err := json.Marshal(body)
-
-		if err != nil {
-			log.Print("writeToFile: Failed to marshal body for requesting game result!")
-			return "", err
-		}
-
-		resp, err := client.Post("https://cxnf2smlr4hax5zunln6dte5iq0sobsi.lambda-url.us-east-2.on.aws/getmatchresult", "application/json", bytes.NewReader(bodyJSON))
-
-		if err != nil {
-			log.Print("writeToFile: Failed to POST request for game result!")
+			log.Print("getGameResult: Failed to POST request for user PUUID!")
 			return "", err
 		}
 
@@ -655,19 +566,52 @@ func getGameResult(client *http.Client) (result string, err error) {
 			err = json.NewDecoder(resp.Body).Decode(&apiResponse)
 
 			if err != nil {
-				log.Print("writeToFile: Failed to decode API response for match result!")
+				log.Print("writeToFile: Failed to decode API response for User's PUUID!")
 				return "", err
 			}
+
+			settings["puuid"] = apiResponse["puuid"]
 		}
 
-		result, ok := apiResponse["result"].(string)
+		err = NewSettingsService().UpdateSettings(settings)
 
-		if ok {
-			return result, nil
-		} else {
-			return "", errors.New("Failed to convert result key of Riot API response to string.")
+		if err != nil {
+			log.Printf("getGameResult: Failed to update settings: %v", err)
+			return "", err
 		}
 	}
 
-	return "", errors.New("Failed to check if SETTINGSPATH exists.")
+	// request whether latest game was a win or loss
+	bodyJSON, err := json.Marshal(map[string]any{"username": settings["username"], "tagline": settings["tagline"], "puuid": settings["puuid"]})
+
+	if err != nil {
+		log.Print("writeToFile: Failed to marshal body for requesting game result!")
+		return "", err
+	}
+
+	resp, err := client.Post("https://cxnf2smlr4hax5zunln6dte5iq0sobsi.lambda-url.us-east-2.on.aws/getmatchresult", "application/json", bytes.NewReader(bodyJSON))
+
+	if err != nil {
+		log.Print("writeToFile: Failed to POST request for game result!")
+		return "", err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusOK {
+		err = json.NewDecoder(resp.Body).Decode(&apiResponse)
+
+		if err != nil {
+			log.Print("writeToFile: Failed to decode API response for match result!")
+			return "", err
+		}
+	}
+
+	result, ok := apiResponse["result"].(string)
+
+	if ok {
+		return result, nil
+	} else {
+		return "", errors.New("Failed to convert result key of Riot API response to string.")
+	}
 }

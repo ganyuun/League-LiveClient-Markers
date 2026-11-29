@@ -97,6 +97,7 @@ func main() {
 			application.NewService(NewVodService()),
 			application.NewService(NewClipService()),
 			application.NewService(NewFileService()),
+			application.NewService(NewSettingsService()),
 		},
 		Assets: application.AssetOptions{
 			Handler:    application.AssetFileServerFS(assets),
@@ -125,6 +126,8 @@ func main() {
 		log.Fatal(err)
 	}
 
+	NewSettingsService().InitializeSettings()
+
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "gui":
@@ -139,8 +142,20 @@ func main() {
 			}
 		case "markers":
 			StartMarkers()
+
+			// remux newly recorded vod, then run app
+			if err := NewVodService().RemuxVODs(); err != nil {
+				log.Fatal(err)
+			}
+
+			err := app.Run()
+
+			if err != nil {
+				log.Fatal(err)
+			}
 		}
 	} else {
+		// if there are no args provided, run GUI by default
 		if err := NewVodService().RemuxVODs(); err != nil {
 			log.Fatal(err)
 		}
