@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +20,6 @@ import (
 
 	"github.com/andreykaipov/goobs"
 	"github.com/andreykaipov/goobs/api/events"
-	"github.com/zalando/go-keyring"
 	"golang.design/x/hotkey"
 )
 
@@ -41,16 +39,16 @@ func StartMarkers() {
 	port, password, err := obsWebsocketCredentials()
 
 	if err != nil {
-		log.Fatalf("StartMarkers: Failed to get websocket credentials: %v", err)
+		log.Fatalf("StartMarkers: Failed to get OBS Websocket credentials: %v", err)
 	}
 
 	obsClient, err := goobs.New(fmt.Sprintf("localhost:%d", port), goobs.WithPassword(password))
-	defer obsClient.Disconnect()
 
 	if err != nil {
 		log.Fatalf("StartMarkers: Failed to connect to OBS websocket: %v", err)
 	}
 
+	defer obsClient.Disconnect()
 	status, err := obsClient.Record.GetRecordStatus()
 
 	if err != nil {
@@ -103,52 +101,23 @@ func StartMarkers() {
 }
 
 func obsWebsocketCredentials() (port int, password string, err error) {
-	p, errP := keyring.Get("LiveClient", "port")
-	pass, errPass := keyring.Get("LiveClient", "websocketPassword")
-
-	if errP != nil || errPass != nil {
-		log.Print("WARNING: OBS credentials not found in keyring!")
-
-		if result, err := Exists("./obs/config/obs-studio/plugin_config/obs-websocket"); result == true && err == nil {
-			type response struct {
-				Password string `json:"server_password"`
-				Port     int    `json:"server_port"`
-			}
-
-			f, err := os.ReadFile("./obs/config/obs-studio/plugin_config/obs-websocket/config.json")
-
-			if err != nil {
-				return 0, "", err
-			}
-
-			var config response
-			json.Unmarshal(f, &config)
-
-			err = keyring.Set("LiveClient", "port", strconv.Itoa(config.Port))
-
-			if err != nil {
-				return 0, "", err
-			}
-
-			err = keyring.Set("LiveClient", "websocketPassword", config.Password)
-
-			if err != nil {
-				return 0, "", err
-			}
-
-			return config.Port, config.Password, nil
-		} else {
-			return 0, "", errors.New("Unable to find OBS Websocket credentials in keyring or JSON file! Did you set up Websocket in OBS Portable?")
-		}
-	}
-
-	portInt, err := strconv.Atoi(p)
+	webSettingsJSON, err := os.ReadFile(fmt.Sprintf("%s/obs/config/obs-studio/plugin_config/obs-websocket/config.json", ROOT))
 
 	if err != nil {
-		panic(err)
+		return 0, "", errors.New("Unable to find OBS Portable Websocket credentials in JSON file! Did you set up Websocket in OBS Portable?")
 	}
 
-	return portInt, pass, nil
+	webSettings := map[string]any{}
+	err = json.Unmarshal(webSettingsJSON, &webSettings)
+
+	if err != nil {
+		return 0, "", err
+	}
+
+	port = webSettings["server_port"].(int)
+	password = webSettings["server_password"].(string)
+
+	return port, password, nil
 }
 
 func obsListener(client *goobs.Client, output chan string, outputStopped chan bool) {
