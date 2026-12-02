@@ -13,10 +13,6 @@ export function GetFavorites(): $CancellablePromise<string[] | null> {
     return $Call.ByID(1883807413);
 }
 
-export function GetVodLength(filename: string): $CancellablePromise<number> {
-    return $Call.ByID(1831044377, filename);
-}
-
 export function ListEvents(filename: string): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
     return $Call.ByID(2151376717, filename);
 }

@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"slices"
@@ -36,15 +35,7 @@ func Filter[T any](slice []T, predicate func(T) bool) []T {
 }
 
 func MigrateSQLite() (bool, error) {
-	logFile, err := os.OpenFile(LOGPATH, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
-
-	if err != nil {
-		log.Printf("MigrateSQLite: Failed to open %s: %v", LOGPATH, err)
-		return true, err
-	}
-
-	logWriter := io.MultiWriter(os.Stdout, logFile)
-	log.SetOutput(logWriter)
+	log.SetOutput(LOGWRITER)
 
 	if result, err := Exists(DBPATH); result == false && err == nil {
 		log.Print("\t--- CSV -> SQLite3 Migration ---")

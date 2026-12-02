@@ -7,7 +7,9 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"syscall"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
 	_ "modernc.org/sqlite"
 )
 
@@ -24,15 +26,23 @@ type clipInfo struct {
 }
 
 func (g *ClipService) ListClips() []clipInfo {
+	log.SetOutput(LOGWRITER)
+
 	clipDir, err := os.ReadDir(CLIPPATH)
 	clips := []string{}
 
 	if err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Error reading clips directory: " + err.Error()).
+			Show()
+
 		log.Print("ListClips: Error reading CLIPPATH directory: ", err)
+		return nil
 	}
 
 	for _, file := range clipDir {
-		if !file.IsDir() {
+		if !file.IsDir() && strings.Contains(file.Name(), ".mp4") {
 			clips = append(clips, file.Name())
 		}
 	}
@@ -44,6 +54,10 @@ func (g *ClipService) ListClips() []clipInfo {
 	thumbs := []string{}
 
 	if err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Error reading thumbnail directory: " + err.Error()).
+			Show()
 		log.Print("ListClips: Error reading THUMBPATH directory: ", err)
 	}
 
@@ -61,6 +75,7 @@ func (g *ClipService) ListClips() []clipInfo {
 
 		if !slices.Contains(thumbs, thumbName) {
 			cmd := exec.Command(FFMPEGPATH, "-y", "-ss", "00:00:01", "-i", fmt.Sprintf("%s/clips/%s", ROOT, file), "-frames:v", "1", fmt.Sprintf("%s/data/thumbnails/%s", ROOT, thumbName), "-loglevel", "error")
+			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 			out, err := cmd.CombinedOutput()
 
 			if err != nil {

@@ -22,6 +22,7 @@ func NewFileService() *FileService {
 }
 
 func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) {
+	log.SetOutput(LOGWRITER)
 	path := fmt.Sprintf("%s/%s/%s", ROOT, folder, filename)
 
 	switch folder {
@@ -29,6 +30,11 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 		db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 		if err != nil {
+			application.Get().Dialog.Error().
+				SetTitle("Error").
+				SetMessage("Failed to open database: " + err.Error()).
+				Show()
+
 			log.Printf("DeleteFile: Failed to open database: %v", err)
 			return false
 		}
@@ -39,6 +45,11 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 		_, err = tx.Exec("DELETE FROM videos WHERE Filename = (?)", filename)
 
 		if err != nil {
+			application.Get().Dialog.Error().
+				SetTitle("Error").
+				SetMessage("Failed to delete " + filename + " from database: " + err.Error()).
+				Show()
+
 			log.Printf("DeleteFile: Failed to delete %s from database: %v", filename, err)
 			tx.Rollback()
 			return false
@@ -47,14 +58,24 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 		err = os.Remove(path)
 
 		if err != nil {
+			application.Get().Dialog.Error().
+				SetTitle("Error").
+				SetMessage("Failed to delete " + filename + ": " + err.Error()).
+				Show()
+
 			log.Printf("DeleteFile: Failed to delete %s: %v", filename, err)
 			tx.Rollback()
 			return false
 		}
 
 		if err = tx.Commit(); err != nil {
-			tx.Rollback()
+			application.Get().Dialog.Error().
+				SetTitle("Error").
+				SetMessage("Failed to commit transaction to delete " + filename + "from database: " + err.Error()).
+				Show()
+
 			log.Printf("DeleteFile: Failed to commit transaction to delete  %s from database: %v", filename, err)
+			tx.Rollback()
 			return false
 		}
 
@@ -65,6 +86,11 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 		err := os.Remove(thumbnailPath)
 
 		if err != nil {
+			application.Get().Dialog.Error().
+				SetTitle("Error").
+				SetMessage("Failed to delete thumbnail " + thumbnailPath + ": " + err.Error()).
+				Show()
+
 			log.Printf("DeleteFile: Failed to delete thumbnail %s: %v", thumbnailPath, err)
 		}
 	}
@@ -72,6 +98,11 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 	err := os.Remove(path)
 
 	if err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to delete " + filename + ": " + err.Error()).
+			Show()
+
 		log.Printf("DeleteFile: Failed to delete %s: %v", filename, err)
 		return false
 	}

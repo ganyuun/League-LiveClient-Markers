@@ -84,7 +84,7 @@ export function WatchVod() {
         return `${min.padStart(2, "0")}:${sec.padStart(5, "0")}`
     }
 
-    if (src && events) return (
+    if (src && events.length > 0) return (
         <>
             <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
 
@@ -143,16 +143,16 @@ export function WatchVod() {
         <>
             <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
 
-            <Box sx={{ width: '100%', height: '100%', overflow: 'hidden' }}>
+            <Box sx={{ width: '100%', height: '100%' }}>
                 <Player>
                     <VideoSkin style={{ width: '100%', height: '90%', aspectRatio: '16 / 9', '--media-controls-before-start': 'visible', flexGrow: 2 } as CSSProperties}>
                         <Video key={filename} src={src} preload="metadata" playsInline  />
                     </VideoSkin>
+
+                    <Typography variant="h6" sx={{ fontWeight: 'bold', color: 'crimson', justifySelf: 'center', my: 2 }}>No events found for this VOD!</Typography>
+
+                    <ClipVod filename={filename} />
                 </Player>
-
-                <Typography variant="body1">No events found for this VOD.</Typography>
-
-                <ClipVod filename={filename} />
             </Box>
         </>
     )

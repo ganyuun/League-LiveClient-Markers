@@ -6,18 +6,15 @@ require (
 	github.com/andreykaipov/goobs v1.11.1
 	github.com/gocarina/gocsv v0.0.0-20261101205459-d0dd027dcbfa
 	github.com/wailsapp/wails/v3 v3.0.0
-	github.com/zalando/go-keyring v0.2.6
 	golang.design/x/hotkey v0.6.4
 	golang.org/x/text v0.44.0
 	modernc.org/sqlite v1.44.3
 )
 
 require (
-	al.essio.dev/pkg/shellescape v1.6.0 // indirect
 	github.com/adrg/xdg v0.5.3 // indirect
 	github.com/buger/jsonparser v1.6.1 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
-	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect

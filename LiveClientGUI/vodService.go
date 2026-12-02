@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,18 +29,27 @@ func NewVodService() *VodService {
 }
 
 func (g *VodService) ListVODs() []map[string]any {
+	log.SetOutput(LOGWRITER)
 	allVideos := []map[string]any{}
 
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 	if err != nil {
-		log.Fatal(err)
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to open database: " + err.Error()).
+			Show()
+		log.Fatalf("ListVODs: Failed to open database: %v", err)
 	}
 
 	rows, err := db.Query("SELECT Filename, Champion, KDA, Gamemode, Result FROM videos WHERE Status = (?) ORDER BY Filename DESC", "Active")
 
 	if err != nil {
-		log.Fatal(err)
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to query database: " + err.Error()).
+			Show()
+		log.Fatalf("ListVODs: Failed to query database: %v", err)
 	}
 
 	defer rows.Close()
@@ -77,18 +87,27 @@ func (g *VodService) ListVODs() []map[string]any {
 }
 
 func (g *VodService) GetFavorites() []string {
+	log.SetOutput(LOGWRITER)
 	favorites := []string{}
 
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 	if err != nil {
-		log.Fatal(err)
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to open database: " + err.Error()).
+			Show()
+		log.Fatalf("GetFavorites: Failed to open database: %v", err)
 	}
 
 	rows, err := db.Query("SELECT Filename FROM favorites")
 
 	if err != nil {
-		log.Fatal(err)
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to query database: " + err.Error()).
+			Show()
+		log.Fatalf("GetFavorites: Failed to query database: %v", err)
 	}
 
 	defer rows.Close()
@@ -111,9 +130,14 @@ func (g *VodService) GetFavorites() []string {
 }
 
 func (g *VodService) UpdateFavorites(filename string) []string {
+	log.SetOutput(LOGWRITER)
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 	if err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to open database: " + err.Error()).
+			Show()
 		log.Fatalf("UpdateFavorites: %v", err)
 	}
 
@@ -129,6 +153,7 @@ func (g *VodService) UpdateFavorites(filename string) []string {
 }
 
 func (g *VodService) RemuxVODs() error {
+	log.SetOutput(LOGWRITER)
 	vodInfo, err := os.ReadDir(VODPATH)
 
 	if err != nil {
@@ -199,11 +224,13 @@ func (g *VodService) RemuxVODs() error {
 }
 
 func remuxBatch(commands [][]string) {
+	log.SetOutput(LOGWRITER)
 	var wg sync.WaitGroup
 
 	for _, args := range commands {
 		wg.Go(func() {
 			cmd := exec.Command(args[0], args[1:]...)
+			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 			err := cmd.Run()
 
 			if err != nil {
@@ -224,12 +251,17 @@ func remuxBatch(commands [][]string) {
 }
 
 func (g *VodService) ListEvents(filename string) []map[string]any {
+	log.SetOutput(LOGWRITER)
 	events := []map[string]any{}
 
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 	if err != nil {
-		log.Fatal(err)
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to open database: " + err.Error()).
+			Show()
+		log.Fatalf("ListEvents: Failed to open database: %v", err)
 	}
 
 	rows, err := db.Query("SELECT ROW_NUMBER() OVER (ORDER BY EventTime) AS Row, EventName, EventTime FROM 'events' WHERE Filename = (?) ORDER BY Row", filename)
@@ -260,41 +292,17 @@ func (g *VodService) ListEvents(filename string) []map[string]any {
 	return events
 }
 
-func (g *VodService) GetVodLength(filename string) float64 {
-	path := fmt.Sprintf("%s%s", VODPATH, filename)
-
-	_, err := os.Stat(path)
-
-	if err != nil {
-		log.Printf("GetVodLength: Failed to check if %s exists: %v", path, err)
-		return 0
-	}
-
-	cmd := exec.Command(FFPROBEPATH, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path)
-	output, err := cmd.CombinedOutput()
-
-	if err != nil {
-		log.Printf("GetVodLength: Failed to check duration of %s: %v", path, err)
-		return 0
-	}
-
-	output = []byte(strings.ReplaceAll(string(output), "\r\n", ""))
-
-	duration, err := strconv.ParseFloat(string(output), 64)
-
-	if err != nil {
-		log.Printf("GetVodLength: Failed to convert FFPROBE output to float: %v", err)
-	}
-
-	return duration
-}
-
 func (g *VodService) ClipVod(filename string, startEnd []float64) {
+	log.SetOutput(LOGWRITER)
 	path := fmt.Sprintf("%s%s", VODPATH, filename)
 	_, err := os.Stat(path)
 
 	if err != nil {
-		log.Fatalf("ClipVod: Failed to check if %s exists: %v", path, err)
+		log.Printf("ClipVod: Failed to check if %s exists: %v", path, err)
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage(fmt.Sprintf("Failed to check if %s exists: %v", path, err.Error())).
+			Show()
 	}
 
 	clipName := fmt.Sprintf("clip_%s.mp4", time.Now().Format("2006-01-02 15-04-05"))
@@ -305,14 +313,23 @@ func (g *VodService) ClipVod(filename string, startEnd []float64) {
 		"-progress", "pipe:1",
 		"-stats", "-ss", fmt.Sprintf("%.3f", startEnd[0]), "-to", fmt.Sprintf("%.3f", startEnd[1]),
 		"-i", path, clipPath)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 
 	stdout, err := cmd.StdoutPipe()
 
 	if err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to create pipe to stdout: " + err.Error()).
+			Show()
 		log.Fatalf("ClipVod: Encountered error creating stdoutpipe: %v", err)
 	}
 
 	if err := cmd.Start(); err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to clip " + path + ": " + err.Error()).
+			Show()
 		log.Fatalf("ClipVod: Failed to clip %s: %v", path, err)
 	}
 
@@ -354,6 +371,10 @@ func (g *VodService) ClipVod(filename string, startEnd []float64) {
 	}
 
 	if err := scanner.Err(); err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Encountered error with stdout scanner: " + err.Error()).
+			Show()
 		log.Fatalf("ClipVod: Encountered error with stdout scanner: %v", err)
 	}
 

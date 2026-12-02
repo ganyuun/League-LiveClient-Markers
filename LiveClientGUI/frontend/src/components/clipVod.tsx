@@ -37,11 +37,7 @@ export function ClipVod({ filename }) {
         }
     }
 
-    const [vodDuration, setVodDuration] = React.useState(0.0)
-    
-    React.useEffect(() => {
-        VodService.GetVodLength(filename).then((duration) => { setVodDuration(duration as number) });
-    });
+    const vodDuration = seeker?.duration ?? 0;
 
     function formatTime(seconds: number, decimal: boolean) {
         const min = Math.floor(seconds / 60).toString().padStart(2, "0")

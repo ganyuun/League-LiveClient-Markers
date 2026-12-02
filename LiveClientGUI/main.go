@@ -4,6 +4,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/http"
 	"os"
@@ -31,10 +32,9 @@ func Exists(path string) (bool, error) {
 }
 
 func getRoot() string {
-	_, err := os.Stat(filepath.Join(".", "ddragon", "Shyvana"))
+	_, err := os.Stat(filepath.Join(".", "ddragon", "Shyvana.png"))
 
 	if err == nil {
-		log.Print("main: Root set to .")
 		return "."
 	}
 
@@ -52,6 +52,7 @@ var FAVSPATH string = fmt.Sprintf("%s/data/favoritedVODs.csv", ROOT)
 var LOGPATH string = fmt.Sprintf("%s/data/logs/log %s.txt", ROOT, time.Now().Format("01-02-2006"))
 var FFPROBEPATH string = fmt.Sprintf("%s/ffprobe.exe", ROOT)
 var FFMPEGPATH string = fmt.Sprintf("%s/ffmpeg.exe", ROOT)
+var LOGWRITER io.Writer
 
 func assetMiddleware() application.Middleware {
 	ddragonServe := http.StripPrefix("/ddragon/", http.FileServer(http.Dir(filepath.Join(ROOT, "ddragon"))))
@@ -84,6 +85,17 @@ type ClipComplete struct {
 }
 
 func main() {
+	LogFile, err := os.OpenFile(LOGPATH, os.O_APPEND|os.O_CREATE, 0644)
+
+	if err != nil {
+		log.Fatalf("main: Failed to open %s: %v", LOGPATH, err)
+	}
+
+	defer LogFile.Close()
+
+	LOGWRITER = io.MultiWriter(os.Stdout, LogFile)
+	log.SetOutput(LOGWRITER)
+
 	mediaService, err := NewMediaService()
 	if err != nil {
 		log.Fatal(err)
@@ -123,7 +135,7 @@ func main() {
 			fmt.Println("main: Migration from .csv to SQLite3 successful")
 		}
 	} else {
-		log.Fatal(err)
+		app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 	}
 
 	NewSettingsService().InitializeSettings()
@@ -132,38 +144,38 @@ func main() {
 		switch os.Args[1] {
 		case "gui":
 			if err := NewVodService().RemuxVODs(); err != nil {
-				log.Fatal(err)
+				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 			}
 
 			err := app.Run()
 
 			if err != nil {
-				log.Fatal(err)
+				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 			}
 		case "markers":
 			StartMarkers()
 
 			// remux newly recorded vod, then run app
 			if err := NewVodService().RemuxVODs(); err != nil {
-				log.Fatal(err)
+				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 			}
 
 			err := app.Run()
 
 			if err != nil {
-				log.Fatal(err)
+				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 			}
 		}
 	} else {
-		// if there are no args provided, run GUI by default
+		// run GUI by default if no args provided
 		if err := NewVodService().RemuxVODs(); err != nil {
-			log.Fatal(err)
+			app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 		}
 
 		err := app.Run()
 
 		if err != nil {
-			log.Fatal(err)
+			app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 		}
 	}
 }

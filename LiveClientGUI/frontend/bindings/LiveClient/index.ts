@@ -4,11 +4,13 @@
 import * as ClipService from "./clipservice.js";
 import * as FileService from "./fileservice.js";
 import * as MediaService from "./mediaservice.js";
+import * as SettingsService from "./settingsservice.js";
 import * as VodService from "./vodservice.js";
 export {
     ClipService,
     FileService,
     MediaService,
+    SettingsService,
     VodService
 };
 

@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"path/filepath"
 	"strings"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type MediaService struct {
@@ -30,6 +32,10 @@ func NewMediaService() (*MediaService, error) {
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 
 	if err != nil {
+		application.Get().Dialog.Error().
+			SetTitle("Error").
+			SetMessage("Failed to create fileserver for clips and vods: " + err.Error()).
+			Show()
 		return nil, err
 	}
 
