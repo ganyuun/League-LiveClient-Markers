@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log"
 	"os"
 )
 
@@ -64,25 +65,27 @@ func (g *SettingsService) ReadSettings() (map[string]any, error) {
 }
 
 func (g *SettingsService) UpdateSettings(newSettings map[string]any) error {
-	f, err := os.OpenFile(SETTINGSPATH, os.O_WRONLY, 0644)
-
+	existingSettings, err := g.ReadSettings()
 	if err != nil {
 		return err
 	}
 
-	defer f.Close()
+	for key, value := range existingSettings {
+		if _, ok := newSettings[key]; !ok {
+			newSettings[key] = value
+		}
+	}
 
 	settingsJSON, err := json.Marshal(newSettings)
-
 	if err != nil {
 		return err
 	}
 
-	_, err = f.Write(settingsJSON)
-
-	if err != nil {
+	if err := os.WriteFile(SETTINGSPATH, settingsJSON, 0644); err != nil {
+		log.Printf("UpdateSettings: Failed to save new settings: %v", err)
 		return err
 	}
 
+	log.Printf("UpdateSettings: Updated settings with %s.", newSettings)
 	return nil
 }

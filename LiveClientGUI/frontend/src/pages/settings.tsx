@@ -17,31 +17,40 @@ export default function Settings() {
     const [username, setUsername] = React.useState<string>("");
     const [tagline, setTagline] = React.useState<string>("");
     const [sizeLimit, setSizeLimit] = React.useState<number>(10);
-
+    
     React.useEffect(() => {
         const loadSettings = async () => {
-            const settings = (await SettingsService.ReadSettings()) as SettingsInterface
-            setSettings(settings);
-            setUsername(settings.username);
-            setTagline(settings.tagline);
-            setSizeLimit(settings.vodFolderSizeLimit);
+            const existingSettings = (await SettingsService.ReadSettings()) as SettingsInterface
+            setSettings(existingSettings);
+            setUsername(existingSettings.username);
+            setTagline(existingSettings.tagline);
+            setSizeLimit(existingSettings.vodFolderSizeLimit);
         }
 
         loadSettings()
     }, []);
 
+
     const disableSaveButton = () => {
         if (settings) {
             if (
-                username != settings.username ||
-                tagline != settings.tagline ||
-                sizeLimit != settings.vodFolderSizeLimit
+                (username && tagline && sizeLimit) && 
+                (username != settings.username || tagline != settings.tagline || sizeLimit != settings.vodFolderSizeLimit )
             ) { return false; }
 
             return true
         }
 
         return false
+    }
+
+    const handleSaveClick = () => {
+        if (settings) {
+            SettingsService.UpdateSettings({"username": username, "tagline": tagline, "vodFolderSizeLimit": sizeLimit})
+            
+            const newSettings: SettingsInterface = {username: username, tagline: tagline, vodFolderSizeLimit: sizeLimit}
+            setSettings(newSettings);
+        }
     }
 
     if (!settings) {
@@ -86,6 +95,7 @@ export default function Settings() {
                 <Button 
                     disabled={disableSaveButton()}
                     variant="contained"
+                    onClick={handleSaveClick}
                 >
                     Save
                 </Button>
