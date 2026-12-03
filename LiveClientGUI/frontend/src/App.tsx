@@ -1,11 +1,11 @@
 import { ThemeProvider, createTheme } from '@mui/material/styles';
 import CssBaseline from '@mui/material/CssBaseline';
-import Typography from '@mui/material/Typography'
 import VodTable from './pages/vods/vods'
 import ClipGrid from './pages/clips/clips'
-import { WatchClip } from './pages/clips/watchClip'
-import { WatchVod } from './pages/vods/watchVod'
+import Settings from './pages/settings'
 import { Layout } from './components/layout'
+import { WatchVod } from './pages/vods/watchVod'
+import { WatchClip } from './pages/clips/watchClip'
 import { Routes, Route } from "react-router";
 
 const darkTheme = createTheme({ palette: { mode: 'dark' }, });
@@ -24,19 +24,10 @@ export function App() {
             <Route path="watch" element={ <WatchClip />} />
           </Route>
 
-          <Route path="settings" element={<SettingsPage />} />
+          <Route path="settings" element={<Settings />} />
         </Route>
       </Routes>
     </ThemeProvider>
-  )
-}
-
-function SettingsPage() {
-  return (
-    <>
-      <Typography variant="h4" sx={{ fontWeight: 'bold', marginBottom: 2 }}>Settings</Typography>
-      <div>HI :D</div>
-    </>
   )
 }
 
