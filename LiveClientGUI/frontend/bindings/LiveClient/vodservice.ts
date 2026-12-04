@@ -21,10 +21,6 @@ export function ListVODs(): $CancellablePromise<({ [_ in string]?: any } | null)
     return $Call.ByID(1999125834);
 }
 
-export function RemuxVODs(): $CancellablePromise<void> {
-    return $Call.ByID(1170349171);
-}
-
 export function UpdateFavorites(filename: string): $CancellablePromise<string[] | null> {
     return $Call.ByID(2799047058, filename);
 }

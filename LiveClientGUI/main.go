@@ -2,34 +2,21 @@ package main
 
 import (
 	"embed"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
-	"log"
+	"log/slog"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 //go:embed all:frontend/dist
 var assets embed.FS
-
-func Exists(path string) (bool, error) {
-	_, err := os.Stat(path)
-	if err == nil {
-		return true, nil
-	}
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	return false, err
-}
 
 func getRoot() string {
 	_, err := os.Stat(filepath.Join(".", "ddragon", "Shyvana.png"))
@@ -85,20 +72,20 @@ type ClipComplete struct {
 }
 
 func main() {
-	LogFile, err := os.OpenFile(LOGPATH, os.O_APPEND|os.O_CREATE, 0644)
+	logFile, err := os.OpenFile(LOGPATH, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
 
 	if err != nil {
-		log.Fatalf("main: Failed to open %s: %v", LOGPATH, err)
+		panic(err)
 	}
 
-	defer LogFile.Close()
+	defer logFile.Close()
 
-	LOGWRITER = io.MultiWriter(os.Stdout, LogFile)
-	log.SetOutput(LOGWRITER)
+	logWriter := io.MultiWriter(os.Stdout, logFile)
+	LOGGER := slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{Level: slog.LevelInfo}))
 
 	mediaService, err := NewMediaService()
 	if err != nil {
-		log.Fatal(err)
+		LOGGER.Error("main: Failed to establish mediaService: %s" + err.Error())
 	}
 
 	app := application.New(application.Options{
@@ -115,6 +102,7 @@ func main() {
 			Handler:    application.AssetFileServerFS(assets),
 			Middleware: assetMiddleware(),
 		},
+		Logger: LOGGER,
 	})
 
 	application.RegisterEvent[ClipProgress]("clipProgress")
@@ -132,7 +120,7 @@ func main() {
 
 	if migrationNeeded, err := MigrateSQLite(); err == nil {
 		if migrationNeeded == true {
-			fmt.Println("main: Migration from .csv to SQLite3 successful")
+			LOGGER.Info("main: Migration from .csv to SQLite3 successful")
 		}
 	} else {
 		app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
@@ -143,22 +131,14 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "gui":
-			if err := NewVodService().RemuxVODs(); err != nil {
-				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
-			}
-
 			err := app.Run()
 
 			if err != nil {
+				LOGGER.Error("main: Failed to run GUI", "error", err.Error())
 				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 			}
 		case "markers":
 			StartMarkers()
-
-			// remux newly recorded vod, then run app
-			if err := NewVodService().RemuxVODs(); err != nil {
-				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
-			}
 
 			err := app.Run()
 
@@ -167,14 +147,10 @@ func main() {
 			}
 		}
 	} else {
-		// run GUI by default if no args provided
-		if err := NewVodService().RemuxVODs(); err != nil {
-			app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
-		}
-
 		err := app.Run()
 
 		if err != nil {
+			LOGGER.Error("main: Failed to run GUI", "error", err.Error())
 			app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 		}
 	}

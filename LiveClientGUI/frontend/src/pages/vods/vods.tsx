@@ -9,9 +9,11 @@ import TableRow from '@mui/material/TableRow'
 import { DeleteItem } from "../../components/ui/interactFileButton"
 import { VodService } from "../../../bindings/LiveClient"
 import { useNavigate } from 'react-router-dom'
+import Tooltip from '@mui/material/Tooltip';
 import IconButton from '@mui/material/IconButton';
 import StarBorderIcon from '@mui/icons-material/StarBorder';
 import StarIcon from '@mui/icons-material/Star';
+import WarningIcon from '@mui/icons-material/Warning';
 import React from 'react'
 import Avatar from '@mui/material/Avatar';
 
@@ -77,7 +79,7 @@ export default function VodTable() {
             <TableBody>
               {vods.map((vod) => (
                 <TableRow key={vod.Filename} hover onClick={ () => handleNavigate(vod.Filename) } sx={{ cursor: 'pointer' }}>
-                  <TableCell>{ vod.Filename }</TableCell>
+                  <TableCell>{vod.Filename}</TableCell>
                   <TableCell align="left">{ formatImgCell(vod.Icon) }</TableCell>
                   <TableCell>{ formatVodCell(vod.Champion) }</TableCell>
                   <TableCell>{ formatVodCell(vod.KDA) }</TableCell>

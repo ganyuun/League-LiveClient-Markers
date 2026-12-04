@@ -10,7 +10,9 @@ export interface ClipProgress {
 }
 
 export interface clipInfo {
-    "ClipPath": string;
     "Filename": string;
+    "Alias": string;
+    "Duration": string;
     "Thumbnail": string;
+    "Favorited": boolean;
 }

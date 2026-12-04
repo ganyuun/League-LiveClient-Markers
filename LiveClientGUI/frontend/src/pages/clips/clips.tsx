@@ -5,6 +5,7 @@ import CardContent from '@mui/material/CardContent'
 import CardMedia from '@mui/material/CardMedia'
 import CardActionArea from '@mui/material/CardActionArea'
 import CardActions from '@mui/material/CardActions'
+import Chip from '@mui/material/Chip';
 import { DeleteItem, RevealItem } from "../../components/ui/interactFileButton"
 import { ClipService } from "../../../bindings/LiveClient"
 import { useNavigate } from "react-router";
@@ -16,7 +17,7 @@ export default function ClipGrid() {
 
     React.useEffect(() => {
         ClipService.ListClips().then((data) => { setClips(data as Array<Record<string, any>>) })
-    });
+    }, []);
 
     const navigate = useNavigate();
     function handleNavigate(filename: string) { navigate(`./watch?filename=${filename}`, {relative: "route"}); }
@@ -30,13 +31,19 @@ export default function ClipGrid() {
                         <CardActionArea onClick={() => handleNavigate(clip.Filename)}>
                             <CardMedia component='img' image={clip.Thumbnail} height='180' />
                             <CardContent>
-                                <Typography variant='h6' sx={{ fontWeight: 'bold' }}>{clip.Filename}</Typography>
+                                <Typography variant='h6' sx={{ fontWeight: 'bold' }}>{ clip.Alias.length > 0 ? clip.Alias : clip.Filename }</Typography>
                             </CardContent>
                         </CardActionArea>
 
-                        <CardActions sx={{ justifyContent: "flex-end" }}>
-                            <DeleteItem folder="clips" filename={clip.Filename} />
-                            <RevealItem folder="clips" filename={clip.Filename} />
+                        <CardActions sx={{ display: "flex", justifyContent: "space-between" }}>
+                            <Box>
+                                <Chip label={clip.Duration} />
+                            </Box>
+                            
+                            <Box>
+                                <DeleteItem folder="clips" filename={clip.Filename} />
+                                <RevealItem folder="clips" filename={clip.Filename} />
+                            </Box>
                         </CardActions>
                     </Card>
                 ))}

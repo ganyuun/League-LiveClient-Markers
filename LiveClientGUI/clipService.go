@@ -1,12 +1,11 @@
 package main
 
 import (
+	"database/sql"
 	"fmt"
-	"log"
+	"math"
 	"os"
 	"os/exec"
-	"slices"
-	"strings"
 	"syscall"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -20,73 +19,105 @@ func NewClipService() *ClipService {
 }
 
 type clipInfo struct {
-	ClipPath  string
 	Filename  string
+	Alias     string
+	Duration  string
 	Thumbnail string
+	Favorited bool
 }
 
 func (g *ClipService) ListClips() []clipInfo {
-	log.SetOutput(LOGWRITER)
-
-	clipDir, err := os.ReadDir(CLIPPATH)
-	clips := []string{}
+	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 	if err != nil {
-		application.Get().Dialog.Error().
-			SetTitle("Error").
-			SetMessage("Error reading clips directory: " + err.Error()).
-			Show()
-
-		log.Print("ListClips: Error reading CLIPPATH directory: ", err)
+		application.Get().Logger.Error("ListClips: Error reading database", "path", DBPATH, "error", err.Error())
+		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error reading database: " + err.Error()).Show()
 		return nil
 	}
 
-	for _, file := range clipDir {
-		if !file.IsDir() && strings.Contains(file.Name(), ".mp4") {
-			clips = append(clips, file.Name())
-		}
-	}
-
-	// clipDir goes from oldest to newest by default, want to show the newest clips first
-	slices.Reverse(clips)
-
-	thumbDir, err := os.ReadDir(THUMBPATH)
-	thumbs := []string{}
+	rows, err := db.Query(`
+		SELECT clips.Filename, clips.Alias, clips.Duration, clips.Thumbnail,
+			CASE 
+				WHEN favoriteClips.Filename IS NULL THEN 0
+				ELSE 1
+			END AS Favorited
+		FROM 'clips' 
+		LEFT JOIN favoriteClips 
+		ON clips.Filename = favoriteClips.Filename;
+	`)
 
 	if err != nil {
-		application.Get().Dialog.Error().
-			SetTitle("Error").
-			SetMessage("Error reading thumbnail directory: " + err.Error()).
-			Show()
-		log.Print("ListClips: Error reading THUMBPATH directory: ", err)
+		application.Get().Logger.Error("ListClips: Error querying database", "error", err.Error())
+		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error querying database: " + err.Error()).Show()
 	}
 
-	for _, file := range thumbDir {
-		if !file.IsDir() {
-			thumbs = append(thumbs, file.Name())
+	defer rows.Close()
+
+	clips := []clipInfo{}
+
+	for rows.Next() {
+		var filename, thumbnail string
+		var alias any
+		var durationFloat float64
+		var fav int
+
+		if err := rows.Scan(&filename, &alias, &durationFloat, &thumbnail, &fav); err != nil {
+			application.Get().Logger.Error("ListClips: Encountered error while scanning", "error", err.Error())
+			break
 		}
-	}
 
-	clipsThumbs := []clipInfo{}
+		favorited := false
+		aliasString := ""
 
-	for _, file := range clips {
-		baseFilename, _, _ := strings.Cut(file, ".")
-		var thumbName string = fmt.Sprintf("%s.webp", baseFilename)
+		if fav == 1 {
+			favorited = true
+		}
 
-		if !slices.Contains(thumbs, thumbName) {
-			cmd := exec.Command(FFMPEGPATH, "-y", "-ss", "00:00:01", "-i", fmt.Sprintf("%s/clips/%s", ROOT, file), "-frames:v", "1", fmt.Sprintf("%s/data/thumbnails/%s", ROOT, thumbName), "-loglevel", "error")
+		if alias != nil {
+			aliasString = alias.(string)
+		}
+
+		thumbPath := fmt.Sprintf("%s%s", THUMBPATH, thumbnail)
+		_, err := os.Stat(thumbPath)
+
+		if err != nil {
+			application.Get().Logger.Warn("ListClips: Failed to find thumbnail", "clip", filename, "path", thumbPath, "error", err.Error())
+
+			cmd := exec.Command(FFMPEGPATH, "-y", "-ss", "00:00:01", "-i", fmt.Sprintf("%s%s", CLIPPATH, filename), "-frames:v", "1", fmt.Sprintf("%s%s", THUMBPATH, thumbnail), "-loglevel", "error")
 			cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
-			out, err := cmd.CombinedOutput()
+			_, err := cmd.CombinedOutput()
 
 			if err != nil {
-				log.Printf("clipInfo: Error while generating thumbnail! %v, %v", out, err)
-				clipsThumbs = append(clipsThumbs, clipInfo{Filename: file, Thumbnail: ""})
-				continue
+				application.Get().Logger.Warn("ListClips: Failed to create thumbnail", "clip", filename, "path", thumbPath, "error", err.Error())
+				thumbnail = ""
 			}
 		}
 
-		clipsThumbs = append(clipsThumbs, clipInfo{ClipPath: fmt.Sprintf("%s/clips/%s", ROOT, file), Filename: file, Thumbnail: fmt.Sprintf("/thumbs/%s", thumbName)})
+		if durationFloat != 0 {
+			min := math.Floor(durationFloat / 60)
+			sec := math.Mod(durationFloat, 60)
+
+			clips = append(clips, clipInfo{
+				Filename:  filename,
+				Alias:     aliasString,
+				Duration:  fmt.Sprintf("%02.0f:%02.0f", min, sec),
+				Thumbnail: fmt.Sprintf("/thumbs/%s", thumbnail),
+				Favorited: favorited,
+			})
+		} else {
+			clips = append(clips, clipInfo{
+				Filename:  filename,
+				Alias:     aliasString,
+				Duration:  "?",
+				Thumbnail: fmt.Sprintf("/thumbs/%s", thumbnail),
+				Favorited: favorited,
+			})
+		}
 	}
 
-	return clipsThumbs
+	if err := rows.Err(); err != nil {
+		application.Get().Logger.Error("ListClips: Encountered error iterating through clips rows", "error", err.Error())
+	}
+
+	return clips
 }

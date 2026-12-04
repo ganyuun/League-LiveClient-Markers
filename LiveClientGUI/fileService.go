@@ -35,7 +35,7 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 				SetMessage("Failed to open database: " + err.Error()).
 				Show()
 
-			log.Printf("DeleteFile: Failed to open database: %v", err)
+			application.Get().Logger.Error("DeleteFile: Failed to open database", "error", err.Error())
 			return false
 		}
 
@@ -50,7 +50,7 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 				SetMessage("Failed to delete " + filename + " from database: " + err.Error()).
 				Show()
 
-			log.Printf("DeleteFile: Failed to delete %s from database: %v", filename, err)
+			application.Get().Logger.Error("DeleteFile: Failed to delete file from the database", "filename", filename, "error", err.Error())
 			tx.Rollback()
 			return false
 		}
@@ -63,7 +63,7 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 				SetMessage("Failed to delete " + filename + ": " + err.Error()).
 				Show()
 
-			log.Printf("DeleteFile: Failed to delete %s: %v", filename, err)
+			application.Get().Logger.Error("DeleteFile: Failed to delete file", "filename", filename, "error", err.Error())
 			tx.Rollback()
 			return false
 		}
@@ -74,12 +74,12 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 				SetMessage("Failed to commit transaction to delete " + filename + "from database: " + err.Error()).
 				Show()
 
-			log.Printf("DeleteFile: Failed to commit transaction to delete  %s from database: %v", filename, err)
+			application.Get().Logger.Error("DeleteFile: Failed to commit transaction to delete file from database", "filename", filename, "err", err.Error())
 			tx.Rollback()
 			return false
 		}
 
-		log.Printf("DeleteFile: Deleted %v successfully.", path)
+		application.Get().Logger.Info("DeleteFile: Deleted file successfully", "filename", filename)
 		return true
 	case "clips": // also delete a clip's thumbnail
 		thumbnailPath := fmt.Sprintf("%s%s", THUMBPATH, strings.Replace(filename, "mp4", "webp", 1))
@@ -91,7 +91,7 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 				SetMessage("Failed to delete thumbnail " + thumbnailPath + ": " + err.Error()).
 				Show()
 
-			log.Printf("DeleteFile: Failed to delete thumbnail %s: %v", thumbnailPath, err)
+			application.Get().Logger.Error("DeleteFile: Failed to delete thumbnail", "filename", thumbnailPath, "err", err.Error())
 		}
 	}
 
@@ -103,11 +103,11 @@ func (g *FileService) DeleteFile(folder string, filename string) (deleted bool) 
 			SetMessage("Failed to delete " + filename + ": " + err.Error()).
 			Show()
 
-		log.Printf("DeleteFile: Failed to delete %s: %v", filename, err)
+		application.Get().Logger.Error("DeleteFile: Failed to delete file", "filename", filename, "err", err.Error())
 		return false
 	}
 
-	log.Printf("DeleteFile: Deleted %v successfully.", path)
+	application.Get().Logger.Info("DeleteFile: Deleted file successfully", "filename", filename)
 	return true
 }
 
