@@ -1,0 +1,586 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"crypto/tls"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/andreykaipov/goobs"
+	"github.com/andreykaipov/goobs/api/events"
+	"golang.design/x/hotkey"
+)
+
+const ALLDATA string = "https://127.0.0.1:2999/liveclientdata/allgamedata"
+const EVENTDATA string = "https://127.0.0.1:2999/liveclientdata/eventdata"
+
+func StartMarkers() {
+	logFile, err := os.OpenFile(LOGPATH, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
+
+	if err != nil {
+		panic(err)
+	}
+
+	logWriter := io.MultiWriter(os.Stdout, logFile)
+	log.SetOutput(logWriter)
+
+	port, password, err := obsWebsocketCredentials()
+
+	if err != nil {
+		log.Fatalf("StartMarkers: Failed to get OBS Websocket credentials: %v", err)
+	}
+
+	obsClient, err := goobs.New(fmt.Sprintf("localhost:%d", port), goobs.WithPassword(password))
+
+	if err != nil {
+		log.Fatalf("StartMarkers: Failed to connect to OBS websocket: %v", err)
+	}
+
+	defer obsClient.Disconnect()
+	status, err := obsClient.Record.GetRecordStatus()
+
+	if err != nil {
+		log.Fatalf("StartMarkers: Failed to get OBS websocket record status: %v", err)
+	}
+
+	if status.OutputActive {
+		log.Print("StartMarkers: OBS is currently recording!")
+		outputCh := make(chan string)
+		outputStopped := make(chan bool)
+
+		go obsListener(obsClient, outputCh, outputStopped)
+
+		hotkey := make(chan []gameEvent)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		go initHotkey(obsClient, ctx, hotkey)
+
+		tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
+		client := &http.Client{Transport: tr}
+
+		if username, champ, mode, delayBool, err := getPlayerInfo(client); err == nil {
+			var delay float64 = 0
+
+			if delayBool {
+				status, err = obsClient.Record.GetRecordStatus()
+				delay = (status.OutputDuration / 1000) + 2 // outputDuration is in milliseconds, convert to sec
+				log.Printf("Accounted for delay in recording due to the loading screen. It is currently %.3f seconds into the recording!", delay)
+			}
+
+			events := getEvents(client, outputStopped)
+
+			cancel() // cancel listening for hotkey, merge custom events with ones from the game
+			hotkeyEvents := <-hotkey
+			if len(hotkeyEvents) > 0 {
+				log.Printf("StartMarkers: Got %v events from hotkey, appending to game events...", len(hotkeyEvents))
+				events = append(events, hotkeyEvents...)
+			}
+
+			filteredEvents := filterEvents(username, events, delay)
+			err = writeToFile(outputCh, champ, mode, filteredEvents, client)
+
+			if err != nil {
+				log.Fatalf("StartMarkers: Encountered an error in writeToFile! %v", err)
+			}
+
+			log.Print("StartMarkers: Wrote events to file successfully!")
+		}
+	}
+}
+
+func obsWebsocketCredentials() (port int, password string, err error) {
+	webSettingsJSON, err := os.ReadFile(fmt.Sprintf("%s/obs/config/obs-studio/plugin_config/obs-websocket/config.json", ROOT))
+
+	if err != nil {
+		return 0, "", errors.New("Unable to find OBS Portable Websocket credentials in JSON file! Did you set up Websocket in OBS Portable?")
+	}
+
+	webSettings := map[string]any{}
+	err = json.Unmarshal(webSettingsJSON, &webSettings)
+
+	if err != nil {
+		return 0, "", err
+	}
+
+	port = webSettings["server_port"].(int)
+	password = webSettings["server_password"].(string)
+
+	return port, password, nil
+}
+
+func obsListener(client *goobs.Client, output chan string, outputStopped chan bool) {
+	client.Listen(func(event any) {
+		switch e := event.(type) {
+		case *events.RecordStateChanged:
+			if e.OutputState == "OBS_WEBSOCKET_OUTPUT_STOPPED" {
+				if _, vodName, found := strings.CutLast(e.OutputPath, "/"); found == true {
+					log.Printf("obsListener: Recording stopped! Output state is %v and outputPath is %s\n", e.OutputState, vodName)
+					output <- vodName
+				} else {
+					log.Printf("obsListener: Recording stopped! Output state is %v and outputPath is %s\n", e.OutputState, vodName)
+					_, vodName, _ := strings.CutLast(e.OutputPath, "\\")
+					output <- vodName
+				}
+
+				outputStopped <- true
+			}
+		}
+	})
+}
+
+func initHotkey(client *goobs.Client, ctx context.Context, hotkeyEvents chan []gameEvent) {
+	custom := []gameEvent{}
+	hk := hotkey.New([]hotkey.Modifier{hotkey.ModCtrl}, hotkey.KeyF1)
+	err := hk.Register()
+
+	if err != nil {
+		log.Printf("initHotkey: Failed to register hotkey: %v", err)
+		hotkeyEvents <- custom
+	}
+
+	log.Printf("initHotkey: Successfully registered hotkey!")
+
+	defer hk.Unregister()
+
+	for {
+		select {
+		case <-ctx.Done():
+			log.Print("initHotkey: Shutting down hotkey!")
+			hotkeyEvents <- custom
+		case <-hk.Keydown():
+			status, err := client.Record.GetRecordStatus()
+
+			if err != nil {
+				log.Printf("initHotkey: Failed to get current time from OBS client: %v", err)
+			} else {
+				currentTime := (status.OutputDuration / 1000) // convert outputDuration from ms -> sec
+				log.Printf("initHotkey: Added custom event for %v!", currentTime)
+				custom = append(custom, gameEvent{Name: "Custom", Time: currentTime})
+			}
+		}
+	}
+}
+
+func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, delay bool, err error) {
+	type playerInfo struct {
+		ActivePlayer struct {
+			RiotName string `json:"riotIdGameName"`
+			Tagline  string `json:"riotIdTagLine"`
+		} `json:"ActivePlayer"`
+		AllPlayers []struct {
+			Champion string `json:"championName"`
+			RiotName string `json:"riotIdGameName"`
+		} `json:"allPlayers"`
+		GameData struct {
+			Gamemode string `json:"gameMode"`
+		} `json:"gameData"`
+	}
+
+	type eventOverview struct {
+		EventList []struct {
+			ID int `json:"EventID"`
+		} `json:"Events"`
+	}
+
+	var info playerInfo
+	resp, err := client.Get(ALLDATA)
+
+	if err != nil {
+		log.Print("getPlayerInfo: Failed to get JSON data from ALLDATA endpoint! Trying again in 10 sec...")
+
+		for i := range 5 {
+			time.Sleep(10 * time.Second)
+
+			resp, err := client.Get(ALLDATA)
+
+			if err == nil {
+				err = json.NewDecoder(resp.Body).Decode(&info)
+				resp.Body.Close()
+				break
+			}
+
+			resp.Body.Close()
+
+			if i == 5 {
+				log.Fatal("getPlayerInfo: League client not open! Quitting...")
+			}
+		}
+	}
+
+	if resp.StatusCode == http.StatusOK {
+		defer resp.Body.Close()
+
+		err = json.NewDecoder(resp.Body).Decode(&info)
+
+		// if the length of the allPlayers property is 0, then the rest of the function can't run properly
+		// block script until it can get the user's username/tagline/other ingame stuff successfully, or use saved username as fallback
+		if len(info.AllPlayers) > 0 {
+			log.Printf("getPlayerInfo: Got the player's information! %s, %s, %s, %s\n", info.ActivePlayer.RiotName, info.ActivePlayer.Tagline, info.AllPlayers[0].RiotName, info.GameData.Gamemode)
+		} else {
+			for i := range 6 {
+				if i == 5 {
+					settings, err := NewSettingsService().ReadSettings()
+
+					if err != nil {
+						return "", "", "", false, errors.New("Failed to get the player's info from API & fallback on saved username")
+					}
+
+					username, ok := settings["username"].(string)
+
+					if !ok {
+						return "", "", "", false, errors.New("Failed to get player info from API & read settings to fallback on saved username")
+					}
+
+					return username, "", "", false, nil
+				}
+
+				time.Sleep(1 * time.Second)
+
+				resp, err := client.Get(ALLDATA)
+				resp.Body.Close()
+
+				if err != nil {
+					fmt.Print("getPlayerInfo: Failed to get JSON data from ALLDATA endpoint while running in for loop!")
+					panic(err)
+				}
+
+				if resp.StatusCode == http.StatusOK {
+					err = json.NewDecoder(resp.Body).Decode(&info)
+
+					if err != nil {
+						fmt.Print("getPlayerInfo: Failed to decode JSON from ALLDATA endpoint!")
+						panic(err)
+					}
+
+					if len(info.AllPlayers) > 0 {
+						fmt.Print("getPlayerInfo: Got the player's information!", info.ActivePlayer.RiotName, info.ActivePlayer.Tagline, info.AllPlayers[0].RiotName, info.GameData.Gamemode)
+						break
+					}
+				}
+			}
+		}
+
+		if err != nil {
+			fmt.Print("getPlayerInfo: Failed to decode JSON from ALLDATA endpoint!")
+			panic(err)
+		}
+	}
+
+	// check if activePlayer name matches what's saved in settings
+	settings, err := NewSettingsService().ReadSettings()
+
+	if err != nil {
+		log.Fatalf("getPlayerInfo: Failed to read settings: %v", err)
+	}
+
+	if settings["username"] != info.ActivePlayer.RiotName || settings["tagline"] != info.ActivePlayer.Tagline {
+		settings["username"] = info.ActivePlayer.RiotName
+		settings["tagline"] = info.ActivePlayer.Tagline
+
+		err := NewSettingsService().UpdateSettings(settings)
+
+		if err != nil {
+			log.Fatalf("getPlayerInfo: Failed to update settings: %v", err)
+		}
+	}
+
+	var overview eventOverview
+	resp, err = client.Get(EVENTDATA)
+
+	if err != nil {
+		log.Fatal("getPlayerInfo: Failed to get JSON data from EVENTDATA endpoint!")
+	}
+
+	err = json.NewDecoder(resp.Body).Decode(&overview)
+
+	if err != nil {
+		log.Fatal("getPlayerInfo: Failed to decode JSON from EVENTDATA endpoint!")
+	}
+
+	// the loading screen is most likely included in the recording, which will cause a delay
+	// if there are 2+ events already available in the API (one of them should be GameStart), it's most likely that we're rejoining a game, so don't account for any delay
+	log.Printf("getPlayerInfo: There are currently %d event(s) in the API!", len(overview.EventList))
+
+	if len(overview.EventList) <= 2 {
+		return info.ActivePlayer.RiotName, info.AllPlayers[0].Champion, info.GameData.Gamemode, true, nil
+	} else {
+		return info.ActivePlayer.RiotName, info.AllPlayers[0].Champion, info.GameData.Gamemode, false, nil
+	}
+}
+
+// events structure from game API
+// EventNames to pay attention to: GameStart, MinionsSpawning, FirstBlood, ChampionKill, Multikill, Ace, GameEnd
+type gameEvent struct {
+	ID        int      `json:"EventID"`    // present for all events
+	Name      string   `json:"EventName"`  // present for all events
+	Time      float64  `json:"EventTime"`  // present for all events
+	Killer    string   `json:"KillerName"` // only present for ChampionKill, MultiKill
+	Victim    string   `json:"VictimName"` // only present for ChampionKill, MultiKill
+	Assisters []string `json:"Assisters"`  // only present for ChampionKill
+	Acer      string   `json:"Acer"`       // only present for Ace
+	Recipient string   `json:"Recipient"`  // only present for FirstBlood
+}
+
+type leagueEvents []gameEvent
+
+func getEvents(client *http.Client, outputStopped chan bool) leagueEvents {
+	log.Print("getEvents: Started saving events!")
+
+	var wrapper struct {
+		Events []gameEvent `json:"Events"`
+	}
+
+	var events leagueEvents
+
+	for {
+		resp, err := client.Get(EVENTDATA)
+
+		if err != nil {
+			log.Printf("getEvents: Failed to get JSON from EVENTDATA endpoint! Is the game closed? %v", err) // error might occur when game closes
+
+			if len(events) > 0 {
+				return events
+			}
+
+			return make(leagueEvents, 0)
+		}
+
+		if resp.StatusCode == http.StatusOK {
+			err = json.NewDecoder(resp.Body).Decode(&wrapper)
+
+			if err != nil {
+				log.Printf("getEvents: Failed to decode JSON from EVENTDATA endpoint! %v", err)
+
+				return events
+			}
+
+			events = wrapper.Events
+
+			select {
+			case val, ok := <-outputStopped:
+				if val && ok {
+					log.Print("getEvents: OBS recording stopped! Ending getEvents loop.")
+					return events
+				}
+			default:
+				continue
+			}
+
+			resp.Body.Close()
+			time.Sleep(1 * time.Second)
+		}
+	}
+}
+
+type conditionedEvent struct {
+	Name string
+	Time float64
+}
+
+func filterEvents(username string, events leagueEvents, delay float64) []conditionedEvent {
+	var filteredEvents []conditionedEvent
+
+	for _, e := range events {
+		timeDelay := e.Time + delay
+
+		switch e.Name {
+		case "FirstBlood":
+			if e.Recipient == username {
+				filteredEvents = append(filteredEvents, conditionedEvent{Name: "FirstBlood", Time: timeDelay})
+			}
+		case "ChampionKill":
+			if e.Killer == username {
+				filteredEvents = append(filteredEvents, conditionedEvent{Name: "ChampionKill", Time: timeDelay})
+			} else if e.Victim == username {
+				filteredEvents = append(filteredEvents, conditionedEvent{Name: "Death", Time: timeDelay})
+			} else if slices.Contains(e.Assisters, username) {
+				filteredEvents = append(filteredEvents, conditionedEvent{Name: "Assist", Time: timeDelay})
+			}
+		case "Multikill":
+			if e.Killer == username {
+				filteredEvents = append(filteredEvents, conditionedEvent{Name: "Multikill", Time: timeDelay})
+			}
+		case "Ace":
+			filteredEvents = append(filteredEvents, conditionedEvent{Name: "Ace", Time: timeDelay})
+		case "Custom":
+			filteredEvents = append(filteredEvents, conditionedEvent{Name: "Custom", Time: timeDelay})
+		}
+	}
+
+	return filteredEvents
+}
+
+func writeToFile(filenameCh chan string, champ string, mode string, events []conditionedEvent, client *http.Client) error {
+	filename := <-filenameCh
+
+	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
+
+	if err != nil {
+		fmt.Printf("writeToFile: Encountered error opening SQLite3 database! %v", err)
+		return err
+	}
+
+	// remains blank if getMatchResult() fails, or becomes "WIN" / "LOSS"
+	var result string = ""
+
+	if !slices.Contains([]string{"PRACTICETOOL", "JADE", "KIWI"}, mode) {
+		time.Sleep(5 * time.Second)
+		result, err = getGameResult(client)
+
+		if err != nil {
+			log.Printf("writeToFile: Calling getGameResult() failed: %v", err)
+		}
+	}
+
+	if len(events) > 0 {
+		killCount := len(Filter(events, func(e conditionedEvent) bool {
+			return e.Name == "ChampionKill"
+		}))
+
+		deathCount := len(Filter(events, func(e conditionedEvent) bool {
+			return e.Name == "Death"
+		}))
+
+		assistCount := len(Filter(events, func(e conditionedEvent) bool {
+			return e.Name == "Assist"
+		}))
+
+		db.Exec(`
+			INSERT INTO videos (Filename, Champion, KDA, Gamemode, Result)
+			VALUES (?, ?, ?, ?, ?)`,
+			filename, champ, fmt.Sprintf("%d/%d/%d", killCount, deathCount, assistCount), mode, result)
+
+		ctx := context.Background()
+		eventTx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+
+		if err != nil {
+			log.Printf("writeToFile: Failed to create SQLite3 transaction to write events: %v", err)
+			return err
+		}
+
+		for _, e := range events {
+			_, err = eventTx.ExecContext(
+				ctx,
+				`INSERT INTO events (Filename, EventName, EventTime) 
+				VALUES (?, ?, ?)`,
+				filename, e.Name, e.Time)
+
+			if err != nil {
+				eventTx.Rollback()
+				log.Printf("writeToFile: Encountered an error while writing events transaction: %v", err)
+				return err
+			}
+		}
+
+		err = eventTx.Commit()
+
+		if err != nil {
+			eventTx.Rollback()
+			log.Printf("writeToFile: Encountered an error while committing events transaction: %v", err)
+			return err
+		}
+	} else {
+		db.Exec(`
+			INSERT INTO videos (Filename, Champion, KDA, Gamemode, Result)
+			VALUES (?, ?, ?, ?, ?)`,
+			filename, champ, "0/0/0", mode, result)
+	}
+
+	db.Close()
+	return nil
+}
+
+func getGameResult(client *http.Client) (result string, err error) {
+	time.Sleep(5 * time.Second)
+
+	settings, err := NewSettingsService().ReadSettings()
+
+	if err != nil {
+		return "", err
+	}
+
+	var apiResponse map[string]any
+	puuid := settings["puuid"]
+
+	if puuid == "" {
+		bodyJSON, err := json.Marshal(map[string]any{"username": settings["username"], "tagline": settings["tagline"]})
+
+		if err != nil {
+			log.Print("writeToFile: Failed to marshal body for requesting PUUID!")
+			return "", err
+		}
+
+		resp, err := client.Post("https://cxnf2smlr4hax5zunln6dte5iq0sobsi.lambda-url.us-east-2.on.aws/getpuuid", "application/json", bytes.NewReader(bodyJSON))
+
+		if err != nil {
+			log.Print("getGameResult: Failed to POST request for user PUUID!")
+			return "", err
+		}
+
+		defer resp.Body.Close()
+
+		if resp.StatusCode == http.StatusOK {
+			err = json.NewDecoder(resp.Body).Decode(&apiResponse)
+
+			if err != nil {
+				log.Print("writeToFile: Failed to decode API response for User's PUUID!")
+				return "", err
+			}
+
+			settings["puuid"] = apiResponse["puuid"]
+		}
+
+		err = NewSettingsService().UpdateSettings(settings)
+
+		if err != nil {
+			log.Printf("getGameResult: Failed to update settings: %v", err)
+			return "", err
+		}
+	}
+
+	// request whether latest game was a win or loss
+	bodyJSON, err := json.Marshal(map[string]any{"username": settings["username"], "tagline": settings["tagline"], "puuid": settings["puuid"]})
+
+	if err != nil {
+		log.Print("writeToFile: Failed to marshal body for requesting game result!")
+		return "", err
+	}
+
+	resp, err := client.Post("https://cxnf2smlr4hax5zunln6dte5iq0sobsi.lambda-url.us-east-2.on.aws/getmatchresult", "application/json", bytes.NewReader(bodyJSON))
+
+	if err != nil {
+		log.Print("writeToFile: Failed to POST request for game result!")
+		return "", err
+	}
+
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusOK {
+		err = json.NewDecoder(resp.Body).Decode(&apiResponse)
+
+		if err != nil {
+			log.Print("writeToFile: Failed to decode API response for match result!")
+			return "", err
+		}
+	}
+
+	result, ok := apiResponse["result"].(string)
+
+	if ok {
+		return result, nil
+	} else {
+		return "", errors.New("Failed to convert result key of Riot API response to string.")
+	}
+}
