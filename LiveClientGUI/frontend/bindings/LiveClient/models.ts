@@ -14,5 +14,6 @@ export interface clipInfo {
     "Alias": string;
     "Duration": string;
     "Thumbnail": string;
+    "Expires": string;
     "Favorited": boolean;
 }

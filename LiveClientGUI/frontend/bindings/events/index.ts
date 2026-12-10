@@ -9,6 +9,31 @@ import type {} from "../github.com/wailsapp/wails/v3/internal/eventdata.js";
 import "../github.com/wailsapp/wails/v3/internal/eventcreate.js";
 
 /**
+ * Name of the custom event "FileDelete".
+ */
+export const FileDelete = "FileDelete";
+
+/**
+ * Name of the custom event "FileFavorite".
+ */
+export const FileFavorite = "FileFavorite";
+
+/**
+ * Name of the custom event "FileRename".
+ */
+export const FileRename = "FileRename";
+
+/**
+ * Name of the custom event "FileRestore".
+ */
+export const FileRestore = "FileRestore";
+
+/**
+ * Name of the custom event "FileTrash".
+ */
+export const FileTrash = "FileTrash";
+
+/**
  * Name of the custom event "clipComplete".
  */
 export const ClipComplete = "clipComplete";

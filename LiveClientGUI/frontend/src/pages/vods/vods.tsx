@@ -6,34 +6,18 @@ import TableCell from '@mui/material/TableCell'
 import TableContainer from '@mui/material/TableContainer'
 import TableHead from '@mui/material/TableHead'
 import TableRow from '@mui/material/TableRow'
-import { DeleteItem } from "../../components/ui/interactFileButton"
+import { TrashItem, FavoriteItem } from "../../components/ui/interactFileButton"
 import { VodService } from "../../../bindings/LiveClient"
 import { useNavigate } from 'react-router-dom'
-import Tooltip from '@mui/material/Tooltip';
-import IconButton from '@mui/material/IconButton';
-import StarBorderIcon from '@mui/icons-material/StarBorder';
-import StarIcon from '@mui/icons-material/Star';
-import WarningIcon from '@mui/icons-material/Warning';
 import React from 'react'
 import Avatar from '@mui/material/Avatar';
 
 export default function VodTable() {
   const [vods, setVods] = React.useState<Array<Record<string, any>>>([]);
-  const [favs, setFavs] = React.useState<Array<string>>([]);
 
   React.useEffect(() => {
     VodService.ListVODs().then((data) => { setVods(data as Array<Record<string, any>>) });
   }, [])
-
-  React.useEffect(() => {
-    VodService.GetFavorites().then((data) => { setFavs(data as Array<string>) })
-  }, []);
-
-  const handleFavorite = async (filename: string) => {
-    const newFavs = await VodService.UpdateFavorites(filename)
-
-    if (newFavs) { setFavs(newFavs) }
-  }
 
   function formatVodCell(value: string) {
     if (!value) return "-";
@@ -86,13 +70,8 @@ export default function VodTable() {
                   <TableCell>{ formatVodCell(vod.Gamemode) }</TableCell>
                   <TableCell>{ formatVodCell(vod.Result) }</TableCell>
                   <TableCell align="right">
-                    <IconButton aria-label='Favorite button' 
-                      onClick={(e) => {e.stopPropagation(); handleFavorite(vod.Filename)}}
-                    >
-                      { favs.includes(vod.Filename) ? <StarIcon /> : <StarBorderIcon /> }
-                    </IconButton>
-                    
-                    <DeleteItem filename={vod.Filename} folder="vods" />
+                    <FavoriteItem folder="vods" filename={vod.Filename} />
+                    <TrashItem table="videos" filename={vod.Filename} />
                   </TableCell>
                 </TableRow>
               ))}

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -38,7 +37,7 @@ func (g *VodService) ListVODs() []map[string]any {
 	}
 
 	allVideos := []map[string]any{}
-	rows, err := db.Query("SELECT Filename, Champion, KDA, Gamemode, Result FROM videos WHERE Status = (?) ORDER BY Filename DESC", "Active")
+	rows, err := db.Query("SELECT Filename, Champion, KDA, Gamemode, Result, Status, Expires FROM videos ORDER BY Filename DESC")
 
 	if err != nil {
 		application.Get().Dialog.Error().
@@ -52,10 +51,11 @@ func (g *VodService) ListVODs() []map[string]any {
 	defer rows.Close()
 
 	for rows.Next() {
-		var filename, icon string
+		var filename, icon, status string
 		var champion, kda, gamemode, result *string
+		var expiring any
 
-		if err := rows.Scan(&filename, &champion, &kda, &gamemode, &result); err != nil {
+		if err := rows.Scan(&filename, &champion, &kda, &gamemode, &result, &status, &expiring); err != nil {
 			application.Get().Logger.Error("ListVODs: Encountered error while scanning", "error", err.Error())
 			break
 		}
@@ -74,7 +74,31 @@ func (g *VodService) ListVODs() []map[string]any {
 			}
 		}
 
-		allVideos = append(allVideos, map[string]any{"Filename": filename, "Icon": icon, "Champion": champion, "KDA": kda, "Gamemode": gamemode, "Result": result})
+		if expiring != nil {
+			allVideos = append(
+				allVideos,
+				map[string]any{
+					"Filename": filename,
+					"Icon":     icon,
+					"Champion": champion,
+					"KDA":      kda,
+					"Gamemode": gamemode,
+					"Result":   result,
+					"Status":   status,
+					"Expiring": expiring.(time.Time).Format("01-02-2006")})
+		} else {
+			allVideos = append(
+				allVideos,
+				map[string]any{
+					"Filename": filename,
+					"Icon":     icon,
+					"Champion": champion,
+					"KDA":      kda,
+					"Gamemode": gamemode,
+					"Result":   result,
+					"Status":   status,
+					"Expiring": ""})
+		}
 	}
 
 	if err := rows.Err(); err != nil {
@@ -82,72 +106,6 @@ func (g *VodService) ListVODs() []map[string]any {
 	}
 
 	return allVideos
-}
-
-func (g *VodService) GetFavorites() []string {
-	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
-
-	if err != nil {
-		application.Get().Dialog.Error().
-			SetTitle("Error").
-			SetMessage("Failed to open database: " + err.Error()).
-			Show()
-		application.Get().Logger.Error("GetFavorites: Failed to open database", "error", err.Error())
-		return []string{}
-	}
-
-	favorites := []string{}
-	rows, err := db.Query("SELECT Filename FROM favorites")
-
-	if err != nil {
-		application.Get().Dialog.Error().
-			SetTitle("Error").
-			SetMessage("Failed to query database: " + err.Error()).
-			Show()
-		application.Get().Logger.Error("GetFavorites: Failed to query database", "error", err.Error())
-		return []string{}
-	}
-
-	defer rows.Close()
-
-	for rows.Next() {
-		var filename string
-
-		if err := rows.Scan(&filename); err != nil {
-			break
-		}
-
-		favorites = append(favorites, filename)
-	}
-
-	if err := rows.Err(); err != nil {
-		application.Get().Logger.Error("GetFavorites: Encountered error while querying for favorites", "error", err.Error())
-	}
-
-	return favorites
-}
-
-func (g *VodService) UpdateFavorites(filename string) []string {
-	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
-
-	if err != nil {
-		application.Get().Dialog.Error().
-			SetTitle("Error").
-			SetMessage("Failed to open database: " + err.Error()).
-			Show()
-		application.Get().Logger.Error("UpdateFavorites: Failed to open database", "error", err.Error())
-		return []string{}
-	}
-
-	if favorites := g.GetFavorites(); slices.Contains(favorites, filename) {
-		db.Exec("DELETE FROM favorites WHERE Filename = (?)", filename)
-		application.Get().Logger.Info("UpdateFavorites: Deleted file from favorites", "file", filename)
-	} else {
-		db.Exec("INSERT INTO favorites VALUES (?)", filename)
-		application.Get().Logger.Info("UpdateFavorites: Added file to favorites", "file", filename)
-	}
-
-	return g.GetFavorites()
 }
 
 func (g *VodService) ListEvents(filename string) []map[string]any {
@@ -276,6 +234,15 @@ func (g *VodService) ClipVod(filename string, startEnd []float64) {
 			Show()
 		application.Get().Logger.Error("ClipVod: Encountered error with stdout scanner", "error", err.Error())
 	}
+
+	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
+
+	if err != nil {
+		application.Get().Logger.Error("ListClips: Error reading database", "path", DBPATH, "error", err.Error())
+		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error reading database: " + err.Error()).Show()
+	}
+
+	db.Exec("INSERT INTO clips (Filename, Duration, Thumbnail)", clipName, clipDuration, strings.Replace(clipName, ".mp4", ".webp", 1))
 
 	application.Get().Event.Emit(
 		"ClipComplete",

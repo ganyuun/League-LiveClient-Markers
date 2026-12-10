@@ -88,6 +88,8 @@ func MigrateSQLite() (bool, error) {
 				Filename TEXT PRIMARY KEY,
 				Alias TEXT,
 				Duration REAL,
+				Status TEXT DEFAULT 'Active',
+				Expires TIMESTAMP DEFAULT Null,
 				Thumbnail TEXT
 			);
 		`)
@@ -113,11 +115,33 @@ func MigrateSQLite() (bool, error) {
 		`)
 
 		_, err = db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS setClipExpireDate 
+			AFTER UPDATE OF Status ON clips
+			FOR EACH ROW WHEN NEW.Status = 'Trash'
+			BEGIN
+				UPDATE clips
+				SET Expires = date('now', '+7 days')
+				WHERE Filename = NEW.Filename;
+			END;
+		`)
+
+		_, err = db.Exec(`
 			CREATE TRIGGER IF NOT EXISTS removeExpireDate 
 			AFTER UPDATE OF Status ON videos
 			FOR EACH ROW WHEN NEW.Status != 'Trash'
 			BEGIN
 				UPDATE videos
+				SET Expires = NULL
+				WHERE Filename = NEW.Filename;
+			END;
+		`)
+
+		_, err = db.Exec(`
+			CREATE TRIGGER IF NOT EXISTS removeClipExpireDate 
+			AFTER UPDATE OF Status ON clips
+			FOR EACH ROW WHEN NEW.Status != 'Trash'
+			BEGIN
+				UPDATE clips
 				SET Expires = NULL
 				WHERE Filename = NEW.Filename;
 			END;

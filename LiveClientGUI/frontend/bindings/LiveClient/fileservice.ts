@@ -5,10 +5,36 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
-export function DeleteFile(folder: string, filename: string): $CancellablePromise<boolean> {
+/**
+ * deletes file permanently
+ */
+export function DeleteFile(folder: string, filename: string): $CancellablePromise<void> {
     return $Call.ByID(3158615214, folder, filename);
+}
+
+export function GetFavorites(folder: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2364671034, folder);
+}
+
+export function RenameFile(folder: string, filename: string, newAlias: string): $CancellablePromise<void> {
+    return $Call.ByID(2153069671, folder, filename, newAlias);
+}
+
+export function RestoreFile(table: string, filename: string): $CancellablePromise<void> {
+    return $Call.ByID(3627851253, table, filename);
 }
 
 export function RevealFile(folder: string, filename: string): $CancellablePromise<void> {
     return $Call.ByID(646158984, folder, filename);
+}
+
+/**
+ * prepares file to be deleted
+ */
+export function TrashFile(table: string, filename: string): $CancellablePromise<void> {
+    return $Call.ByID(3862542233, table, filename);
+}
+
+export function UpdateFavorites(folder: string, filename: string): $CancellablePromise<string[] | null> {
+    return $Call.ByID(2744573071, folder, filename);
 }

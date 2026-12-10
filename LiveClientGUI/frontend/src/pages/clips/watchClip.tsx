@@ -36,8 +36,8 @@ export function WatchClip() {
             <Box sx={{ display: "flex", justifyContent: "space-between" }}>
                 <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
                 <Box>
-                    <DeleteItem filename={filename} folder="clips" />
                     <RevealItem filename={filename} folder="clips" />
+                    <DeleteItem filename={filename} folder="clips" />
                 </Box>
             </Box>
             <Player>

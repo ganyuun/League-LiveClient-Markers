@@ -71,6 +71,16 @@ type ClipComplete struct {
 	ClipName string `json:"ClipName"`
 }
 
+func registerEvents() {
+	application.RegisterEvent[ClipProgress]("clipProgress")
+	application.RegisterEvent[ClipComplete]("clipComplete")
+	application.RegisterEvent[string]("FileFavorite")
+	application.RegisterEvent[string]("FileTrash")
+	application.RegisterEvent[string]("FileRestore")
+	application.RegisterEvent[string]("FileDelete")
+	application.RegisterEvent[string]("FileRename")
+}
+
 func main() {
 	logFile, err := os.OpenFile(LOGPATH, os.O_WRONLY|os.O_CREATE|os.O_APPEND, 0644)
 
@@ -105,12 +115,9 @@ func main() {
 		Logger: LOGGER,
 	})
 
-	application.RegisterEvent[ClipProgress]("clipProgress")
-	application.RegisterEvent[ClipComplete]("clipComplete")
-
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "LiveClient",
-		Width:            1100,
+		Width:            1200,
 		Height:           700,
 		MinWidth:         900,
 		MinHeight:        500,
@@ -131,6 +138,9 @@ func main() {
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "gui":
+			CheckClips()
+			registerEvents()
+
 			err := app.Run()
 
 			if err != nil {
@@ -139,6 +149,7 @@ func main() {
 			}
 		case "markers":
 			StartMarkers()
+			registerEvents()
 
 			err := app.Run()
 
@@ -147,6 +158,11 @@ func main() {
 			}
 		}
 	} else {
+		CheckClips()
+
+		application.RegisterEvent[ClipProgress]("clipProgress")
+		application.RegisterEvent[ClipComplete]("clipComplete")
+
 		err := app.Run()
 
 		if err != nil {

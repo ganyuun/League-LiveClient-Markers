@@ -9,6 +9,6 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
-export function ListClips(): $CancellablePromise<$models.clipInfo[] | null> {
-    return $Call.ByID(142548930);
+export function ListClips(filter: string): $CancellablePromise<$models.clipInfo[] | null> {
+    return $Call.ByID(142548930, filter);
 }

@@ -9,18 +9,10 @@ export function ClipVod(filename: string, startEnd: number[] | null): $Cancellab
     return $Call.ByID(2552353215, filename, startEnd);
 }
 
-export function GetFavorites(): $CancellablePromise<string[] | null> {
-    return $Call.ByID(1883807413);
-}
-
 export function ListEvents(filename: string): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
     return $Call.ByID(2151376717, filename);
 }
 
 export function ListVODs(): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
     return $Call.ByID(1999125834);
-}
-
-export function UpdateFavorites(filename: string): $CancellablePromise<string[] | null> {
-    return $Call.ByID(2799047058, filename);
 }
