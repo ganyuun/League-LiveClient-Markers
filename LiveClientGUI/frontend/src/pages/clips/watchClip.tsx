@@ -6,7 +6,7 @@ import { createPlayer, timeFeature, volumeFeature, playbackFeature,
     controlsFeature, pipFeature, fullscreenFeature } from '@videojs/react'
 import { useSearchParams } from "react-router-dom";
 import { MediaService } from "../../../bindings/LiveClient";
-import { DeleteItem, RevealItem } from "../../components/ui/interactFileButton"
+import { TrashItem, RevealItem } from "../../components/ui/interactFileButton"
 import React from "react";
 
 const { Player } = createPlayer({
@@ -37,7 +37,7 @@ export function WatchClip() {
                 <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
                 <Box>
                     <RevealItem filename={filename} folder="clips" />
-                    <DeleteItem filename={filename} folder="clips" />
+                    <TrashItem filename={filename} table="clips" />
                 </Box>
             </Box>
             <Player>

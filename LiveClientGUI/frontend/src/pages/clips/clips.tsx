@@ -26,7 +26,6 @@ import { useNavigate } from "react-router";
 import { Events } from '@wailsio/runtime'
 import '@videojs/react/video/skin.css';
 import React from 'react'
-import Tooltip from '@mui/material/Tooltip'
 
 export default function ClipsTab() {
     const [currentTab, setCurrentTab] = React.useState(0);

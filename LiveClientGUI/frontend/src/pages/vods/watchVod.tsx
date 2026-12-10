@@ -14,7 +14,7 @@ import { CSSProperties } from "@mui/material/styles";
 import { Video, VideoSkin } from "@videojs/react/video";
 import { createPlayer, timeFeature, volumeFeature, playbackFeature, selectTime,
     usePlayer, controlsFeature, pipFeature, fullscreenFeature, 
-    selectPlayback} from '@videojs/react'
+    selectPlayback, TimeSlider, useCreateTextTrack } from '@videojs/react'
 import { useSearchParams } from "react-router-dom";
 import { MediaService, VodService } from '../../../bindings/LiveClient'
 import React from "react";
@@ -84,60 +84,85 @@ export function WatchVod() {
         return `${min.padStart(2, "0")}:${sec.padStart(5, "0")}`
     }
 
-    if (src && events.length > 0) return (
-        <>
-            <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
+    if (src && events.length > 0) {
+        const kills = events.filter((event) => event.EventName === "ChampionKill").map((event) => ( {startTime: event.EventTime} ));
+        const deaths = events.filter((event) => event.EventName === "Death").map((event) => ( {startTime: event.EventTime} ));
+        const assists = events.filter((event) => event.EventName === "Assist").map((event) => ( {startTime: event.EventTime} ));
 
-            <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 3, marginBottom: 3 }}>
-                <Player>
-                    <VideoSkin style={{ 
-                        width: "60%", height: "70%", marginBottom: 6, 
-                        '--media-controls-before-start': 'visible', aspectRatio: '16/9',
-                        flexGrow: 2 } as CSSProperties}
-                    >
-                        <Video key={filename} src={src} id="vodPlayer" preload="metadata" playsInline  />
-                    </VideoSkin>
+        const player = usePlayer();
 
-                    <Paper sx={{ width: "fit-content", height: "fit-content", flex: "1 | flex-grow || 30%" }} elevation = {2}>
-                        <Table sx={{ width: '100%', height: '100%' }} size="small">
-                            <TableHead>
-                                <TableRow>
-                                    <TableCell>Event</TableCell>
-                                    <TableCell>Time</TableCell>
-                                    <TableCell align="right">Seek</TableCell>
-                                </TableRow>
-                            </TableHead>
-                            <TableBody>
-                                {events.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
-                                .map((event) => (
-                                    <TableRow key={event.Row} >
-                                        <TableCell>{ event.EventName }</TableCell>
-                                        <TableCell>{ formatTime(event.EventTime) }</TableCell>
-                                        <TableCell align="right"> <SeekVod seconds={event.EventTime} /> </TableCell>
+        
+
+        return (
+            <>
+                <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
+
+                <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 3, marginBottom: 3 }}>
+                    <Player>
+                        <VideoSkin style={{ 
+                            width: "60%", height: "70%", marginBottom: 6, 
+                            '--media-controls-before-start': 'visible', aspectRatio: '16/9',
+                            flexGrow: 2 } as CSSProperties}
+                        >
+                            <Video key={filename} src={src} id="vodPlayer" preload="metadata" playsInline />
+
+                            {
+                                
+                            }
+
+                            <TimeSlider.Root>
+                                <TimeSlider.Track>
+                                    <TimeSlider.Fill />
+                                    </TimeSlider.Track>
+                                    <TimeSlider.Markers 
+                                        filter={{ label: 'kill' }} 
+                                        renderMarker={(props, state) => <div {...props} className="marker" title={state.cue.text} />}
+                                    />
+                                <TimeSlider.Thumb />
+                            </TimeSlider.Root>
+                        </VideoSkin>
+
+                        <Paper sx={{ width: "fit-content", height: "fit-content", flex: "1 | flex-grow || 30%" }} elevation = {2}>
+                            <Table sx={{ width: '100%', height: '100%' }} size="small">
+                                <TableHead>
+                                    <TableRow>
+                                        <TableCell>Event</TableCell>
+                                        <TableCell>Time</TableCell>
+                                        <TableCell align="right">Seek</TableCell>
                                     </TableRow>
-                                ))}
-                                { emptyRows > 0 && ( <TableRow style={{ height: 53 * emptyRows }} /> )}
-                            </TableBody>
-                        </Table>
-                        <TablePagination 
-                            component="div"
-                            count={events.length}
-                            rowsPerPageOptions={[5, 10, 25]}
-                            page={page}
-                            onPageChange={handleChangePage}
-                            rowsPerPage={rowsPerPage}
-                            onRowsPerPageChange={handleChangeRowsPerPage}
-                            sx={{ width: 'fit-content' }}
-                        />
-                    </Paper>
-                    
-                    <Box sx={{ width: "100%" }}>
-                        <ClipVod filename={filename} />
-                    </Box>
-                </Player>
-            </Box>
-        </>
-    )
+                                </TableHead>
+                                <TableBody>
+                                    {events.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
+                                    .map((event) => (
+                                        <TableRow key={event.Row} >
+                                            <TableCell>{ event.EventName }</TableCell>
+                                            <TableCell>{ formatTime(event.EventTime) }</TableCell>
+                                            <TableCell align="right"> <SeekVod seconds={event.EventTime} /> </TableCell>
+                                        </TableRow>
+                                    ))}
+                                    { emptyRows > 0 && ( <TableRow style={{ height: 53 * emptyRows }} /> )}
+                                </TableBody>
+                            </Table>
+                            <TablePagination 
+                                component="div"
+                                count={events.length}
+                                rowsPerPageOptions={[5, 10, 25]}
+                                page={page}
+                                onPageChange={handleChangePage}
+                                rowsPerPage={rowsPerPage}
+                                onRowsPerPageChange={handleChangeRowsPerPage}
+                                sx={{ width: 'fit-content' }}
+                            />
+                        </Paper>
+                        
+                        <Box sx={{ width: "100%" }}>
+                            <ClipVod filename={filename} />
+                        </Box>
+                    </Player>
+                </Box>
+            </>
+        )
+    }
 
     return (
         <>
