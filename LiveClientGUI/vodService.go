@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -24,8 +25,8 @@ func NewVodService() *VodService {
 	return &VodService{}
 }
 
-func (g *VodService) ListVODs() []map[string]any {
-	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
+func (g *VodService) ListVODs(filter string) ([]map[string]any, error) {
+	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&parseTime=true", DBPATH))
 
 	if err != nil {
 		application.Get().Dialog.Error().
@@ -33,11 +34,35 @@ func (g *VodService) ListVODs() []map[string]any {
 			SetMessage("Failed to open database: " + err.Error()).
 			Show()
 		application.Get().Logger.Error("ListVODs: Failed to open database", "error", err.Error())
-		return []map[string]any{}
+		return []map[string]any{}, err
 	}
 
-	allVideos := []map[string]any{}
-	rows, err := db.Query("SELECT Filename, Champion, KDA, Gamemode, Result, Status, Expires FROM videos ORDER BY Filename DESC")
+	var rows *sql.Rows
+
+	switch filter {
+	case "Active":
+		rows, err = db.Query(`
+			SELECT Filename, Champion, KDA, Gamemode, Result 
+			FROM videos 
+			WHERE Status = (?)
+			ORDER BY Filename DESC`, "Active")
+	case "Favorited":
+		rows, err = db.Query(`
+			SELECT videos.Filename, videos.Champion, videos.KDA, videos.Gamemode, videos.Result
+			FROM videos
+			INNER JOIN favorites
+			ON videos.Filename = favorites.Filename
+			WHERE Status = (?)
+			ORDER BY videos.Filename DESC`, "Active")
+	case "Trash":
+		rows, err = db.Query(`
+			SELECT Filename, Champion, KDA, Gamemode, Result, Expires
+			FROM videos 
+			WHERE Status = (?)
+			ORDER BY Expires DESC`, "Trash")
+	default:
+		return []map[string]any{}, errors.New("Invalid filter provided")
+	}
 
 	if err != nil {
 		application.Get().Dialog.Error().
@@ -45,67 +70,75 @@ func (g *VodService) ListVODs() []map[string]any {
 			SetMessage("Failed to query database: " + err.Error()).
 			Show()
 		application.Get().Logger.Error("ListVODs: Failed to query database", "error", err.Error())
-		return []map[string]any{}
+		return []map[string]any{}, err
 	}
 
 	defer rows.Close()
 
-	for rows.Next() {
-		var filename, icon, status string
-		var champion, kda, gamemode, result *string
-		var expiring any
+	allVideos := []map[string]any{}
 
-		if err := rows.Scan(&filename, &champion, &kda, &gamemode, &result, &status, &expiring); err != nil {
-			application.Get().Logger.Error("ListVODs: Encountered error while scanning", "error", err.Error())
-			break
+	for rows.Next() {
+		var filename, icon string
+		var champion, kda, gamemode, result sql.NullString
+		var expiring sql.NullTime
+
+		switch filter {
+		case "Active", "Favorited":
+			err = rows.Scan(&filename, &champion, &kda, &gamemode, &result)
+		case "Trash":
+			err = rows.Scan(&filename, &champion, &kda, &gamemode, &result, &expiring)
 		}
 
-		if champion != nil {
-			if *champion == "MonkeyKing" || *champion == "Monkey King" {
-				*champion = "Wukong"
+		if err != nil {
+			application.Get().Logger.Error("ListVODs: Encountered error while scanning", "error", err.Error())
+			return []map[string]any{}, err
+		}
+
+		if champion.Valid {
+			if champion.String == "MonkeyKing" || champion.String == "Monkey King" {
+				champion.String = "Wukong"
 				icon = "/ddragon/MonkeyKing.png"
-			} else if strings.Contains(*champion, " ") {
-				icon = fmt.Sprintf("/ddragon/%s.png", strings.ReplaceAll(*champion, " ", ""))
-			} else if strings.Contains(*champion, "'") {
-				replacedChamp := strings.ReplaceAll(*champion, "'", "")
+			} else if strings.Contains(champion.String, " ") {
+				icon = fmt.Sprintf("/ddragon/%s.png", strings.ReplaceAll(champion.String, " ", ""))
+			} else if strings.Contains(champion.String, "'") {
+				replacedChamp := strings.ReplaceAll(champion.String, "'", "")
 				icon = fmt.Sprintf("/ddragon/%s.png", cases.Title(language.English).String(replacedChamp))
 			} else {
-				icon = fmt.Sprintf("/ddragon/%s.png", *champion)
+				icon = fmt.Sprintf("/ddragon/%s.png", champion.String)
 			}
 		}
 
-		if expiring != nil {
+		if expiring.Valid {
 			allVideos = append(
 				allVideos,
 				map[string]any{
 					"Filename": filename,
 					"Icon":     icon,
-					"Champion": champion,
-					"KDA":      kda,
-					"Gamemode": gamemode,
-					"Result":   result,
-					"Status":   status,
-					"Expiring": expiring.(time.Time).Format("01-02-2006")})
+					"Champion": champion.String,
+					"KDA":      kda.String,
+					"Gamemode": gamemode.String,
+					"Result":   result.String,
+					"Expiring": expiring.Time.Format("01-02-2006")})
 		} else {
 			allVideos = append(
 				allVideos,
 				map[string]any{
 					"Filename": filename,
 					"Icon":     icon,
-					"Champion": champion,
-					"KDA":      kda,
-					"Gamemode": gamemode,
-					"Result":   result,
-					"Status":   status,
-					"Expiring": ""})
+					"Champion": champion.String,
+					"KDA":      kda.String,
+					"Gamemode": gamemode.String,
+					"Result":   result.String,
+					"Expiring": nil})
 		}
 	}
 
 	if err := rows.Err(); err != nil {
 		application.Get().Logger.Error("ListVODs: Encountered error while querying for VODs!", "error", err.Error())
+		return allVideos, err
 	}
 
-	return allVideos
+	return allVideos, nil
 }
 
 func (g *VodService) ListEvents(filename string) []map[string]any {

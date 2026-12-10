@@ -5,10 +5,6 @@
 // @ts-ignore: Unused imports
 import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wailsio/runtime";
 
-// eslint-disable-next-line @typescript-eslint/ban-ts-comment
-// @ts-ignore: Unused imports
-import * as $models from "./models.js";
-
-export function ListClips(filter: string): $CancellablePromise<$models.clipInfo[] | null> {
+export function ListClips(filter: string): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
     return $Call.ByID(142548930, filter);
 }

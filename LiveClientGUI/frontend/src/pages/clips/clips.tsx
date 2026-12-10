@@ -46,9 +46,9 @@ export default function ClipsTab() {
             </Tabs>
 
             <div>
-                {currentTab === 0 ? <ActiveClips filter="Active" /> : null }
-                {currentTab === 1 ? <ActiveClips filter="Favorited" /> : null }
-                {currentTab === 2 ? <TrashedClips /> : null }
+                {currentTab === 0 ? <DisplayClips filter="Active" /> : null }
+                {currentTab === 1 ? <DisplayClips filter="Favorited" /> : null }
+                {currentTab === 2 ? <DisplayClips filter="Trash" /> : null }
             </div>
         </>
     )
@@ -77,7 +77,7 @@ function EditButton({filename, alias}) {
 }
 
 // used for either all / favorited clips
-export function ActiveClips({filter}) {
+export function DisplayClips({filter}) {
     const [clips, setClips] = React.useState<Array<Record<string, any>> | null>(null);
 
     const loadClips = async () => {
@@ -90,6 +90,8 @@ export function ActiveClips({filter}) {
     Events.On("FileFavorite", () => { loadClips(); });
     Events.On("FileTrash", () => { loadClips(); });
     Events.On("FileRename", () => { loadClips(); });
+    Events.On("FileRestore", () => { loadClips(); });
+    Events.On("FileDelete", () => { loadClips(); });
 
     const navigate = useNavigate();
 
@@ -139,10 +141,20 @@ export function ActiveClips({filter}) {
                                     </Box>
                                     
                                     <Box sx={{ display: "flex", flexDirection: "row", alignItems: "flex-end" }}>
-                                        <FavoriteItem folder="clips" filename={clip.Filename} />
-                                        <EditButton filename={clip.Filename} alias={clip.Alias} />
-                                        <RevealItem folder="clips" filename={clip.Filename} />
-                                        <TrashItem table="clips" filename={clip.Filename} />
+                                        {
+                                            filter === "Active" || filter === "Favorited" ?
+                                            <>
+                                                <FavoriteItem folder="clips" filename={clip.Filename} />
+                                                <EditButton filename={clip.Filename} alias={clip.Alias} />
+                                                <RevealItem folder="clips" filename={clip.Filename} />
+                                                <TrashItem table="clips" filename={clip.Filename} />
+                                            </> :
+                                            <>
+                                                <RestoreItem table="clips" filename={clip.Filename} />
+                                                <RevealItem folder="clips" filename={clip.Filename} />
+                                                <DeleteItem folder="clips" filename={clip.Filename} />
+                                            </>
+                                        }
                                     </Box>
                                 </CardActions>
                             </Card>
@@ -152,87 +164,6 @@ export function ActiveClips({filter}) {
             </TransitionGroup>
         )
     }
-}
-
-export function TrashedClips() {
-    const [clips, setClips] = React.useState<Array<Record<string, any>>>([]);
-
-    const loadClips = async () => {
-        const clipList = await ClipService.ListClips("Trash") as Array<Record<string, any>>
-        setClips(clipList);
-    }
-
-    React.useEffect(() => {
-        loadClips()
-    }, []);
-
-    Events.On("FileRestore", () => { loadClips(); });
-    Events.On("FileDelete", () => { loadClips(); });
-    Events.On("FileRename", () => { loadClips(); });
-
-    const navigate = useNavigate();
-
-    function handleNavigate(filename: string) { 
-        navigate(`./watch?filename=${filename}`, {relative: "route"});
-    }
-
-    const skeleton = new Array(3);
-
-    if (!clips) {
-        return (
-            <Box sx={{ display: 'flex', gap: 1, flexGrow: 1, flexWrap: 'wrap', alignItems: "center" }}>
-                { skeleton.map(() => ( <Skeleton variant="rounded" height={302} width={322} /> )) }
-            </Box>
-        )
-    }
-
-    if (clips && clips.length === 0) {
-        return (
-            <Fade in={true}>
-                <Typography variant="h4" sx={{ justifySelf: "center", fontWeight: "bold" }}>No clips found!</Typography>
-            </Fade>
-        )
-    }
-
-    return (
-        <TransitionGroup sx={{ display: 'flex', gap: 1, flexGrow: 1, flexWrap: 'wrap', alignItems: "center" }} component={Box}>
-            {clips.map((clip) => (
-                <Fade key={clip.Filename}>
-                    <Card variant='outlined' sx={{ borderRadius: 3 }} key={clip.Filename}>
-                        <CardActionArea onClick={() => handleNavigate(clip.Filename)}>
-                            <CardMedia component='img' image={clip.Thumbnail} height='180' />
-                            <CardContent>
-                                <Typography variant='h6' sx={{ fontWeight: 'bold' }}>{ clip.Alias != "" ? clip.Alias : clip.Filename }</Typography>
-                                { clip.Alias != "" ? 
-                                    <Typography variant="caption">({clip.Filename})</Typography>
-                                    : ""
-                                }
-                            </CardContent>
-                        </CardActionArea>
-
-                        <CardActions sx={{ display: "flex", justifyContent: "space-between" }}>
-                            <Box sx={{ alignSelf: "flex-end" }}>
-                                <Tooltip 
-                                    title={`This clip will be deleted on ${clip.Expires}`}
-                                    placement='top'
-                                >
-                                    <Chip label={clip.Expires} />
-                                </Tooltip>
-                                
-                            </Box>
-                            
-                            <Box sx={{ display: "flex", flexDirection: "row", alignItems: "flex-end" }}>
-                                <RestoreItem table="clips" filename={clip.Filename} />
-                                <RevealItem folder="clips" filename={clip.Filename} />
-                                <DeleteItem folder="clips" filename={clip.Filename} />
-                            </Box>
-                        </CardActions>
-                    </Card>
-                </Fade>
-                
-            ))}
-        </TransitionGroup>
-    )
 }
 
 export function RenameClipDialog({dialogOpen, handleClose, renameTarget}) {

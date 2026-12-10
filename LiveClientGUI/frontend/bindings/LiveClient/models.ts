@@ -8,12 +8,3 @@ export interface ClipComplete {
 export interface ClipProgress {
     "Progress": string;
 }
-
-export interface clipInfo {
-    "Filename": string;
-    "Alias": string;
-    "Duration": string;
-    "Thumbnail": string;
-    "Expires": string;
-    "Favorited": boolean;
-}

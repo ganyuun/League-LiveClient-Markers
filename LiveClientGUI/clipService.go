@@ -22,15 +22,6 @@ func NewClipService() *ClipService {
 	return &ClipService{}
 }
 
-type clipInfo struct {
-	Filename  string
-	Alias     string
-	Duration  string
-	Thumbnail string
-	Expires   string
-	Favorited bool
-}
-
 // check if every video in clips folder is in database
 func CheckClips() error {
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&parseTime=true", DBPATH))
@@ -102,13 +93,13 @@ func CheckClips() error {
 	return nil
 }
 
-func (g *ClipService) ListClips(filter string) ([]clipInfo, error) {
+func (g *ClipService) ListClips(filter string) ([]map[string]any, error) {
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&parseTime=true", DBPATH))
 
 	if err != nil {
 		application.Get().Logger.Error("ListClips: Error reading database", "path", DBPATH, "error", err.Error())
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error reading database: " + err.Error()).Show()
-		return []clipInfo{}, err
+		return []map[string]any{}, err
 	}
 
 	var rows *sql.Rows
@@ -117,129 +108,86 @@ func (g *ClipService) ListClips(filter string) ([]clipInfo, error) {
 	case "Active":
 		rows, err = db.Query(`
 			SELECT Filename, Alias, Duration, Thumbnail
-			FROM 'clips' 
-			WHERE clips.Status = (?)
-			ORDER BY clips.Filename DESC;
-		`, "Active")
+			FROM clips
+			WHERE Status = (?)
+			ORDER BY Filename DESC`, "Active")
 	case "Favorited":
 		rows, err = db.Query(`
 			SELECT clips.Filename, clips.Alias, clips.Duration, clips.Thumbnail
-			FROM 'clips' 
+			FROM clips
 			INNER JOIN favoriteClips 
 			ON clips.Filename = favoriteClips.Filename
-			ORDER BY clips.Filename DESC;
-		`)
+			WHERE Status = (?)
+			ORDER BY clips.Filename DESC`, "Active")
 	case "Trash":
 		rows, err = db.Query(`
 			SELECT Filename, Alias, Duration, Thumbnail, Expires
-			FROM 'clips' 
-			WHERE clips.Status = (?)
-			ORDER BY clips.Expires DESC;
-		`, "Trash")
+			FROM clips
+			WHERE Status = (?)
+			ORDER BY Expires DESC`, "Trash")
 	default:
-		return []clipInfo{}, errors.New("Invalid provided")
+		return []map[string]any{}, errors.New("Invalid filter provided")
 	}
 
 	if err != nil {
 		application.Get().Logger.Error("ListClips: Error querying database", "error", err.Error())
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error querying database: " + err.Error()).Show()
-		return []clipInfo{}, err
+		return []map[string]any{}, err
 	}
 
 	defer rows.Close()
 
-	clips := []clipInfo{}
+	clips := []map[string]any{}
 
-	// common variables for each "filter"
-	var filename, thumbnail string
-	var alias sql.NullString
-	var durationFloat float64
-	aliasString := ""
+	for rows.Next() {
+		var filename, thumbnail string
+		var alias, expiring sql.NullString
+		var durationFloat float64
+		var expires sql.NullTime
 
-	switch filter {
-	case "Trash":
-		for rows.Next() {
-			var expires sql.NullTime
-
-			if err := rows.Scan(&filename, &alias, &durationFloat, &thumbnail, &expires); err != nil {
-				application.Get().Logger.Error("ListClips: Encountered error while scanning", "error", err.Error())
-				break
-			}
-
-			expiring := ""
-
-			if expires.Valid {
-				expiring = expires.Time.Format("01-02-2006")
-			}
-
-			if alias.Valid {
-				aliasString = alias.String
-			} else {
-				aliasString = ""
-			}
-
-			_ = generateThumbnail(filename, thumbnail)
-
-			if durationFloat != 0 {
-				min := math.Floor(durationFloat / 60)
-				sec := math.Mod(durationFloat, 60)
-
-				clips = append(clips, clipInfo{
-					Filename:  filename,
-					Alias:     aliasString,
-					Duration:  fmt.Sprintf("%02.0f:%02.0f", min, sec),
-					Thumbnail: fmt.Sprintf("/thumbs/%s", thumbnail),
-					Expires:   expiring,
-				})
-			} else {
-				clips = append(clips, clipInfo{
-					Filename:  filename,
-					Alias:     aliasString,
-					Duration:  "?",
-					Thumbnail: fmt.Sprintf("/thumbs/%s", thumbnail),
-					Expires:   expiring,
-				})
-			}
+		switch filter {
+		case "Trash":
+			err = rows.Scan(&filename, &alias, &durationFloat, &thumbnail, &expires)
+		default:
+			err = rows.Scan(&filename, &alias, &durationFloat, &thumbnail)
 		}
-	default:
-		for rows.Next() {
-			if err := rows.Scan(&filename, &alias, &durationFloat, &thumbnail); err != nil {
-				application.Get().Logger.Error("ListClips: Encountered error while scanning", "error", err.Error())
-				break
-			}
 
-			if alias.Valid {
-				aliasString = alias.String
-			} else {
-				aliasString = ""
-			}
+		if err != nil {
+			application.Get().Logger.Error("ListClips: Encountered error while scanning", "error", err.Error())
+			return nil, err
+		}
 
-			_ = generateThumbnail(filename, thumbnail)
+		if expires.Valid {
+			expiring.String = expires.Time.Format("01-02-2006")
+		}
 
-			if durationFloat != 0 {
-				min := math.Floor(durationFloat / 60)
-				sec := math.Mod(durationFloat, 60)
+		_ = generateThumbnail(filename, thumbnail)
 
-				clips = append(clips, clipInfo{
-					Filename:  filename,
-					Alias:     aliasString,
-					Duration:  fmt.Sprintf("%02.0f:%02.0f", min, sec),
-					Thumbnail: fmt.Sprintf("/thumbs/%s", thumbnail),
-				})
-			} else {
-				clips = append(clips, clipInfo{
-					Filename:  filename,
-					Alias:     aliasString,
-					Duration:  "?",
-					Thumbnail: fmt.Sprintf("/thumbs/%s", thumbnail),
-				})
-			}
+		if durationFloat != 0 {
+			min := math.Floor(durationFloat / 60)
+			sec := math.Mod(durationFloat, 60)
+
+			clips = append(clips, map[string]any{
+				"Filename":  filename,
+				"Alias":     alias.String,
+				"Duration":  fmt.Sprintf("%02.0f:%02.0f", min, sec),
+				"Thumbnail": fmt.Sprintf("/thumbs/%s", thumbnail),
+				"Expires":   expiring.String,
+			})
+		} else {
+			clips = append(clips, map[string]any{
+				"Filename":  filename,
+				"Alias":     alias.String,
+				"Duration":  "?",
+				"Thumbnail": fmt.Sprintf("/thumbs/%s", thumbnail),
+				"Expires":   expiring.String,
+			})
 		}
 	}
 
 	if err := rows.Err(); err != nil {
 		application.Get().Logger.Error("ListClips: Encountered error iterating through clips rows", "error", err.Error())
-		return []clipInfo{}, err
+		return []map[string]any{}, err
 	}
 
 	return clips, nil

@@ -13,6 +13,6 @@ export function ListEvents(filename: string): $CancellablePromise<({ [_ in strin
     return $Call.ByID(2151376717, filename);
 }
 
-export function ListVODs(): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
-    return $Call.ByID(1999125834);
+export function ListVODs(filter: string): $CancellablePromise<({ [_ in string]?: any } | null)[] | null> {
+    return $Call.ByID(1999125834, filter);
 }

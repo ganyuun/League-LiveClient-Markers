@@ -274,18 +274,6 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 			application.Get().Logger.Error("DeleteFile: Failed to delete file from the database", "filename", filename, "error", err.Error())
 			return err
 		}
-
-		err = os.Remove(path)
-
-		if err != nil {
-			application.Get().Dialog.Error().
-				SetTitle("Error").
-				SetMessage("Failed to delete " + filename + ": " + err.Error()).
-				Show()
-
-			application.Get().Logger.Error("DeleteFile: Failed to delete file", "filename", filename, "error", err.Error())
-			return err
-		}
 	case "clips": // delete clip's database entry & thumbnail
 		_, err := tx.Exec("DELETE FROM clips WHERE Filename = (?)", filename)
 
