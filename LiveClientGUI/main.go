@@ -137,37 +137,19 @@ func main() {
 
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
-		case "gui":
-			CheckClips()
-			registerEvents()
-
-			err := app.Run()
-
-			if err != nil {
-				LOGGER.Error("main: Failed to run GUI", "error", err.Error())
-				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
-			}
 		case "markers":
 			StartMarkers()
-			registerEvents()
-
-			err := app.Run()
-
-			if err != nil {
-				app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
-			}
 		}
-	} else {
-		CheckClips()
+	}
 
-		application.RegisterEvent[ClipProgress]("clipProgress")
-		application.RegisterEvent[ClipComplete]("clipComplete")
+	CheckClips() // compare clips in folder to database
+	registerEvents()
+	AutoDelete() // automatically delete old vods/clips
 
-		err := app.Run()
+	err = app.Run()
 
-		if err != nil {
-			LOGGER.Error("main: Failed to run GUI", "error", err.Error())
-			app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
-		}
+	if err != nil {
+		LOGGER.Error("main: Failed to run GUI", "error", err.Error())
+		app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
 	}
 }

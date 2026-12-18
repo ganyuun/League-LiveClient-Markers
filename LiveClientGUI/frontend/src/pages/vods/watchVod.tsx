@@ -85,14 +85,6 @@ export function WatchVod() {
     }
 
     if (src && events.length > 0) {
-        const kills = events.filter((event) => event.EventName === "ChampionKill").map((event) => ( {startTime: event.EventTime} ));
-        const deaths = events.filter((event) => event.EventName === "Death").map((event) => ( {startTime: event.EventTime} ));
-        const assists = events.filter((event) => event.EventName === "Assist").map((event) => ( {startTime: event.EventTime} ));
-
-        const player = usePlayer();
-
-        
-
         return (
             <>
                 <Typography variant="h5" sx={{ fontWeight: 'bold', marginBottom: 2 }}>{filename}</Typography>
@@ -105,21 +97,6 @@ export function WatchVod() {
                             flexGrow: 2 } as CSSProperties}
                         >
                             <Video key={filename} src={src} id="vodPlayer" preload="metadata" playsInline />
-
-                            {
-                                
-                            }
-
-                            <TimeSlider.Root>
-                                <TimeSlider.Track>
-                                    <TimeSlider.Fill />
-                                    </TimeSlider.Track>
-                                    <TimeSlider.Markers 
-                                        filter={{ label: 'kill' }} 
-                                        renderMarker={(props, state) => <div {...props} className="marker" title={state.cue.text} />}
-                                    />
-                                <TimeSlider.Thumb />
-                            </TimeSlider.Root>
                         </VideoSkin>
 
                         <Paper sx={{ width: "fit-content", height: "fit-content", flex: "1 | flex-grow || 30%" }} elevation = {2}>
