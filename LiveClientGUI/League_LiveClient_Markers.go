@@ -73,43 +73,52 @@ func StartMarkers() {
 		tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}
 		client := &http.Client{Transport: tr}
 
-		if username, champ, mode, delayBool, err := getPlayerInfo(client); err == nil {
-			var delay float64 = 0
+		info, err := getPlayerInfo(client)
 
-			if delayBool {
-				status, err = obsClient.Record.GetRecordStatus()
-				delay = (status.OutputDuration / 1000) + 2 // outputDuration is in milliseconds, convert to sec
-				application.Get().Logger.Info(
-					"StartMarkers: Accounted for delay in recording due to the loading screen",
-					"currentDelay", delay,
-				)
-			}
+		if err != nil {
+			application.Get().Logger.Error(
+				"StartMarkers: Failed to get player info",
+				"error", err,
+			)
 
-			events := getEvents(client, outputStopped)
-
-			cancel() // cancel listening for hotkey, merge custom events with ones from the game
-			hotkeyEvents := <-hotkey
-			if len(hotkeyEvents) > 0 {
-				application.Get().Logger.Info(
-					"StartMarkers: Got events from hotkey, appending to game events...",
-					"hotkeyEventCount", len(hotkeyEvents),
-				)
-
-				events = append(events, hotkeyEvents...)
-			}
-
-			filteredEvents := filterEvents(username, events, delay)
-			err = writeToFile(outputCh, champ, mode, filteredEvents, client)
-
-			if err != nil {
-				application.Get().Logger.Error(
-					"StartMarkers: Encountered an error in writeToFile",
-					"error", err,
-				)
-			}
-
-			application.Get().Logger.Info("StartMarkers: Wrote events to file successfully!")
+			panic(err)
 		}
+
+		var delay float64 = 0
+
+		if info.delay {
+			status, err = obsClient.Record.GetRecordStatus()
+			delay = (status.OutputDuration / 1000) + 2 // outputDuration is in milliseconds, convert to sec
+			application.Get().Logger.Info(
+				"StartMarkers: Accounted for delay in recording due to the loading screen",
+				"currentDelay", delay,
+			)
+		}
+
+		events := getEvents(client, outputStopped)
+
+		cancel() // cancel listening for hotkey, merge custom events with ones from the game
+		hotkeyEvents := <-hotkey
+		if len(hotkeyEvents) > 0 {
+			application.Get().Logger.Info(
+				"StartMarkers: Got events from hotkey, appending to game events...",
+				"hotkeyEventCount", len(hotkeyEvents),
+			)
+
+			events = append(events, hotkeyEvents...)
+		}
+
+		filteredEvents := filterEvents(info.username, events, delay)
+		err = writeToFile(outputCh, info.champion, info.gamemode, filteredEvents, client)
+
+		if err != nil {
+			application.Get().Logger.Error(
+				"StartMarkers: Encountered an error in writeToFile",
+				"error", err,
+			)
+		}
+
+		application.Get().Logger.Info("StartMarkers: Wrote events to file successfully!")
 	}
 }
 
@@ -207,7 +216,14 @@ func initHotkey(client *goobs.Client, ctx context.Context, hotkeyEvents chan []g
 	}
 }
 
-func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, delay bool, err error) {
+type returnedInfo struct {
+	username string
+	champion string
+	gamemode string
+	delay    bool
+}
+
+func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err error) {
 	type playerInfo struct {
 		ActivePlayer struct {
 			RiotName string `json:"riotIdGameName"`
@@ -228,7 +244,9 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 		} `json:"Events"`
 	}
 
-	var info playerInfo
+	var info playerInfo        // player info from API
+	var finalInfo returnedInfo // all player info that the function returns
+
 	resp, err := client.Get(ALLDATA)
 
 	if err != nil {
@@ -249,7 +267,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 
 			if i == 5 {
 				application.Get().Logger.Error("getPlayerInfo: League client not open! Quitting...")
-				panic(err)
+				return returnedInfo{}, err
 			}
 		}
 	}
@@ -267,23 +285,32 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 				"riotName", info.ActivePlayer.RiotName,
 				"tagline", info.ActivePlayer.Tagline,
 				"firstRiotName", info.AllPlayers[0].RiotName,
-				"gamemode", info.GameData.Gamemode)
+				"gamemode", info.GameData.Gamemode,
+			)
+
+			finalInfo = returnedInfo{
+				username: info.ActivePlayer.RiotName,
+				gamemode: info.GameData.Gamemode,
+			}
 		} else {
+			finalInfo.delay = false
+
 			for i := range 6 {
 				if i == 5 {
 					settings, err := NewSettingsService().ReadSettings()
 
 					if err != nil {
-						return "", "", "", false, errors.New("Failed to get the player's info from API & fallback on saved username")
+						return returnedInfo{}, errors.New("Failed to get the player's info from API & fallback on saved username")
 					}
 
 					username, ok := settings["username"].(string)
 
 					if !ok {
-						return "", "", "", false, errors.New("Failed to get player info from API & read settings to fallback on saved username")
+						return returnedInfo{}, errors.New("Failed to get player info from API & read settings to fallback on saved username")
 					}
 
-					return username, "", "", false, nil
+					finalInfo.username = username
+					return finalInfo, nil
 				}
 
 				time.Sleep(1 * time.Second)
@@ -297,7 +324,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 						"error", err,
 					)
 
-					panic(err)
+					return returnedInfo{}, err
 				}
 
 				if resp.StatusCode == http.StatusOK {
@@ -309,7 +336,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 							"error", err,
 						)
 
-						panic(err)
+						return returnedInfo{}, err
 					}
 
 					if len(info.AllPlayers) > 0 {
@@ -333,7 +360,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 				"error", err,
 			)
 
-			panic(err)
+			return returnedInfo{}, err
 		}
 	}
 
@@ -346,7 +373,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 			"error", err,
 		)
 
-		panic(err)
+		return returnedInfo{}, err
 	}
 
 	if settings["username"] != info.ActivePlayer.RiotName || settings["tagline"] != info.ActivePlayer.Tagline {
@@ -361,7 +388,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 				"error", err,
 			)
 
-			panic(err)
+			return returnedInfo{}, err
 		}
 	}
 
@@ -374,7 +401,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 			"error", err,
 		)
 
-		panic(err)
+		return returnedInfo{}, err
 	}
 
 	err = json.NewDecoder(resp.Body).Decode(&overview)
@@ -385,7 +412,7 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 			"error", err,
 		)
 
-		panic(err)
+		return returnedInfo{}, err
 	}
 
 	// the loading screen is most likely included in the recording, which will cause a delay
@@ -395,11 +422,19 @@ func getPlayerInfo(client *http.Client) (riotName, champion, gamemode string, de
 		"count", len(overview.EventList),
 	)
 
-	if len(overview.EventList) <= 2 {
-		return info.ActivePlayer.RiotName, info.AllPlayers[0].Champion, info.GameData.Gamemode, true, nil
-	} else {
-		return info.ActivePlayer.RiotName, info.AllPlayers[0].Champion, info.GameData.Gamemode, false, nil
+	finalInfo = returnedInfo{
+		username: info.ActivePlayer.RiotName,
+		champion: info.AllPlayers[0].Champion,
+		gamemode: info.GameData.Gamemode,
 	}
+
+	if len(overview.EventList) <= 2 {
+		finalInfo.delay = true
+	} else {
+		finalInfo.delay = false
+	}
+
+	return finalInfo, nil
 }
 
 // events structure from game API
