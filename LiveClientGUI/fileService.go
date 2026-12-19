@@ -417,13 +417,20 @@ func AutoDelete() error {
 			vodFavorites = append(vodFavorites, filename)
 		}
 	} else {
-		application.Get().Logger.Warn("AutoDelete: Failed to query for favorite VODs, does the user have any saved?", "error", err.Error())
+		application.Get().Logger.Warn(
+			"AutoDelete: Failed to query for favorite VODs, does the user have any saved?",
+			"error", err.Error(),
+		)
 	}
 
 	settings, err := NewSettingsService().ReadSettings()
 
 	if err != nil {
-		application.Get().Logger.Error("AutoDelete: Failed to read settings", "error", err.Error())
+		application.Get().Logger.Error(
+			"AutoDelete: Failed to read settings",
+			"error", err.Error(),
+		)
+
 		return err
 	}
 
@@ -431,7 +438,11 @@ func AutoDelete() error {
 	vods, size, err := folderSize(VODPATH)
 
 	if err != nil {
-		application.Get().Logger.Error("AutoDelete: Failed to get VOD folder size", "error", err.Error())
+		application.Get().Logger.Error(
+			"AutoDelete: Failed to get VOD folder size",
+			"error", err.Error(),
+		)
+
 		return err
 	}
 
@@ -542,6 +553,7 @@ func AutoDelete() error {
 		}
 	}
 
+	// automatically clean up clips and their thumbnails
 	rows, err = db.Query(`
 		SELECT Filename, Thumbnail 
 		FROM clips

@@ -83,7 +83,7 @@ func StartMarkers() {
 
 		if info.isDelay {
 			status, err = obsClient.Record.GetRecordStatus()
-			delay = (status.OutputDuration / 1000) + 2 // outputDuration is in milliseconds, convert to sec
+			delay = (status.OutputDuration / 1000) // outputDuration is in milliseconds, convert to sec
 			application.Get().Logger.Info(
 				"StartMarkers: Accounted for delay in recording due to the loading screen",
 				"currentDelay", delay,
@@ -125,17 +125,19 @@ func obsWebsocketCredentials() (port int, password string, err error) {
 		return 0, "", errors.New("OBS Portable Websocket credentials not found")
 	}
 
-	webSettings := map[string]any{}
+	type WebsocketCredentials struct {
+		Port     int    `json:"server_port"`
+		Password string `json:"server_password"`
+	}
+
+	webSettings := WebsocketCredentials{}
 	err = json.Unmarshal(webSettingsJSON, &webSettings)
 
 	if err != nil {
 		return 0, "", err
 	}
 
-	port = webSettings["server_port"].(int)
-	password = webSettings["server_password"].(string)
-
-	return port, password, nil
+	return webSettings.Port, webSettings.Password, nil
 }
 
 func obsListener(client *goobs.Client, output chan string, outputStopped chan bool) {
