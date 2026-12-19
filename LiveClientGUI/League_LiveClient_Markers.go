@@ -76,17 +76,12 @@ func StartMarkers() {
 		info, err := getPlayerInfo(client)
 
 		if err != nil {
-			application.Get().Logger.Error(
-				"StartMarkers: Failed to get player info",
-				"error", err,
-			)
-
 			panic(err)
 		}
 
 		var delay float64 = 0
 
-		if info.delay {
+		if info.isDelay {
 			status, err = obsClient.Record.GetRecordStatus()
 			delay = (status.OutputDuration / 1000) + 2 // outputDuration is in milliseconds, convert to sec
 			application.Get().Logger.Info(
@@ -112,13 +107,14 @@ func StartMarkers() {
 		err = writeToFile(outputCh, info.champion, info.gamemode, filteredEvents, client)
 
 		if err != nil {
-			application.Get().Logger.Error(
-				"StartMarkers: Encountered an error in writeToFile",
-				"error", err,
-			)
+			panic(err)
 		}
 
 		application.Get().Logger.Info("StartMarkers: Wrote events to file successfully!")
+	} else {
+		application.Get().Logger.Info(
+			"StartMarkers: OBS not recording. Starting GUI...",
+		)
 	}
 }
 
@@ -220,7 +216,7 @@ type returnedInfo struct {
 	username string
 	champion string
 	gamemode string
-	delay    bool
+	isDelay  bool
 }
 
 func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err error) {
@@ -293,7 +289,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 				gamemode: info.GameData.Gamemode,
 			}
 		} else {
-			finalInfo.delay = false
+			finalInfo.isDelay = false
 
 			for i := range 6 {
 				if i == 5 {
@@ -429,9 +425,9 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 	}
 
 	if len(overview.EventList) <= 2 {
-		finalInfo.delay = true
+		finalInfo.isDelay = true
 	} else {
-		finalInfo.delay = false
+		finalInfo.isDelay = false
 	}
 
 	return finalInfo, nil

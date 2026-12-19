@@ -12,11 +12,11 @@ import type * as main$0 from "../../../../../LiveClient/models.js";
 declare module "@wailsio/runtime" {
     namespace Events {
         interface CustomEvents {
-            "FileDelete": string;
-            "FileFavorite": string;
-            "FileRename": string;
-            "FileRestore": string;
-            "FileTrash": string;
+            "FileDelete": void;
+            "FileFavorite": void;
+            "FileRename": void;
+            "FileRestore": void;
+            "FileTrash": void;
             "clipComplete": main$0.ClipComplete;
             "clipProgress": main$0.ClipProgress;
         }

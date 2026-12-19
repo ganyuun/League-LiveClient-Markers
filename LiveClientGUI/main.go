@@ -74,11 +74,11 @@ type ClipComplete struct {
 func registerEvents() {
 	application.RegisterEvent[ClipProgress]("clipProgress")
 	application.RegisterEvent[ClipComplete]("clipComplete")
-	application.RegisterEvent[string]("FileFavorite")
-	application.RegisterEvent[string]("FileTrash")
-	application.RegisterEvent[string]("FileRestore")
-	application.RegisterEvent[string]("FileDelete")
-	application.RegisterEvent[string]("FileRename")
+	application.RegisterEvent[application.Void]("FileFavorite")
+	application.RegisterEvent[application.Void]("FileTrash")
+	application.RegisterEvent[application.Void]("FileRestore")
+	application.RegisterEvent[application.Void]("FileDelete")
+	application.RegisterEvent[application.Void]("FileRename")
 }
 
 func main() {
@@ -142,9 +142,9 @@ func main() {
 		}
 	}
 
-	CheckClips() // compare clips in folder to database
 	registerEvents()
 	AutoDelete() // automatically delete old vods/clips
+	CheckClips() // compare clips in folder to database
 
 	err = app.Run()
 

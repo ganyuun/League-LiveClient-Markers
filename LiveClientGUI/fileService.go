@@ -427,7 +427,7 @@ func AutoDelete() error {
 		return err
 	}
 
-	sizeLimit := float64(settings["vodFolderSizeLimit"].(int))
+	sizeLimit := settings["vodFolderSizeLimit"].(float64)
 	vods, size, err := folderSize(VODPATH)
 
 	if err != nil {
