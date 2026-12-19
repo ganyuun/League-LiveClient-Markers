@@ -234,12 +234,11 @@ func getPlayerInfo(client *http.Client) (returnedInfo, error) {
 		GameData struct {
 			Gamemode string `json:"gameMode"`
 		} `json:"gameData"`
-	}
-
-	type eventOverview struct {
-		EventList []struct {
-			ID int `json:"EventID"`
-		} `json:"Events"`
+		EventWrapper struct {
+			Events []struct {
+				ID int `json:"EventID"`
+			} `json:"Events"`
+		} `json:"events"`
 	}
 
 	var info playerInfo        // player info from API
@@ -275,55 +274,41 @@ func getPlayerInfo(client *http.Client) (returnedInfo, error) {
 
 		err = json.NewDecoder(resp.Body).Decode(&info)
 
-		// if the length of the allPlayers property is 0, then the rest of the function can't run properly
-		// block script until it can get the user's username/tagline/other ingame stuff successfully, or use saved username as fallback
-		if len(info.AllPlayers) > 0 {
+		// prevent the function from continuing if there's no events (there should be a GameStart event), or if username is blank
+		if info.ActivePlayer.RiotName != "" && len(info.EventWrapper.Events) > 0 {
 			application.Get().Logger.Info(
-				"Got the player's information!",
+				"Got the player's information from the API!",
 				"riotName", info.ActivePlayer.RiotName,
 				"tagline", info.ActivePlayer.Tagline,
 				"firstRiotName", info.AllPlayers[0].RiotName,
 				"gamemode", info.GameData.Gamemode,
 			)
-
-			finalInfo = returnedInfo{
-				username: info.ActivePlayer.RiotName,
-				gamemode: info.GameData.Gamemode,
-			}
 		} else {
-			finalInfo.isDelay = false
+			errorCounter := 0
 
-			for i := range 6 {
-				if i == 5 {
-					settings, err := NewSettingsService().ReadSettings()
-
-					if err != nil {
-						return returnedInfo{}, errors.New("Failed to get the player's info from API & fallback on saved username")
-					}
-
-					username, ok := settings["username"].(string)
-
-					if !ok {
-						return returnedInfo{}, errors.New("Failed to get player info from API & read settings to fallback on saved username")
-					}
-
-					finalInfo.username = username
-					return finalInfo, nil
-				}
-
-				time.Sleep(1 * time.Second)
-
+			for {
 				resp, err := client.Get(ALLDATA)
-				resp.Body.Close()
 
+				// Live Client API is only accessible when a League game is open
+				// if client.Get() returns an error, then there's no game open at all
+				// try 5 times before giving up
 				if err != nil {
 					application.Get().Logger.Error(
-						"Failed to get JSON data from ALLDATA endpoint while running in for loop!",
+						"League client not open!",
 						"error", err,
 					)
 
-					return returnedInfo{}, err
+					if errorCounter > 4 {
+						return returnedInfo{}, err
+					}
+
+					errorCounter += 1
+
+					time.Sleep(10 * time.Second)
+					continue
 				}
+
+				defer resp.Body.Close()
 
 				if resp.StatusCode == http.StatusOK {
 					err = json.NewDecoder(resp.Body).Decode(&info)
@@ -337,7 +322,7 @@ func getPlayerInfo(client *http.Client) (returnedInfo, error) {
 						return returnedInfo{}, err
 					}
 
-					if len(info.AllPlayers) > 0 {
+					if info.ActivePlayer.RiotName != "" && len(info.EventWrapper.Events) > 0 {
 						application.Get().Logger.Info(
 							"Got the player's information!",
 							"riotName", info.ActivePlayer.RiotName,
@@ -347,8 +332,16 @@ func getPlayerInfo(client *http.Client) (returnedInfo, error) {
 						)
 
 						break
+					} else {
+						application.Get().Logger.Warn(
+							"Error! Has the game loaded in yet?",
+							"riotName", info.ActivePlayer.RiotName,
+							"eventCount", len(info.EventWrapper.Events),
+						)
 					}
 				}
+
+				time.Sleep(1 * time.Second)
 			}
 		}
 
@@ -390,43 +383,26 @@ func getPlayerInfo(client *http.Client) (returnedInfo, error) {
 		}
 	}
 
-	var overview eventOverview
-	resp, err = client.Get(EVENTDATA)
-
-	if err != nil {
-		application.Get().Logger.Error(
-			"Failed to get JSON data from EVENTDATA endpoint!",
-			"error", err,
-		)
-
-		return returnedInfo{}, err
-	}
-
-	err = json.NewDecoder(resp.Body).Decode(&overview)
-
-	if err != nil {
-		application.Get().Logger.Error(
-			"Failed to decode JSON from EVENTDATA endpoint!",
-			"error", err,
-		)
-
-		return returnedInfo{}, err
-	}
-
 	// the loading screen is most likely included in the recording, which will cause a delay
-	// if there are 2+ events already available in the API (one of them should be GameStart), it's most likely that we're rejoining a game, so don't account for any delay
+	// if there are 3+ events already available in the API (there should be GameStart and MinionsSpawning), it's most likely that we're rejoining a game, so don't account for any delay
 	application.Get().Logger.Info(
 		"Event(s) found in API",
-		"count", len(overview.EventList),
+		"count", len(info.EventWrapper.Events),
 	)
 
 	finalInfo = returnedInfo{
 		username: info.ActivePlayer.RiotName,
-		champion: info.AllPlayers[0].Champion,
 		gamemode: info.GameData.Gamemode,
 	}
 
-	if len(overview.EventList) <= 2 {
+	for _, player := range info.AllPlayers {
+		if player.RiotName == info.ActivePlayer.RiotName {
+			finalInfo.champion = player.Champion
+			break
+		}
+	}
+
+	if len(info.EventWrapper.Events) <= 2 {
 		finalInfo.isDelay = true
 	} else {
 		finalInfo.isDelay = false
