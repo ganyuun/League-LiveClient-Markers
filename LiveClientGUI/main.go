@@ -91,11 +91,34 @@ func main() {
 	defer logFile.Close()
 
 	logWriter := io.MultiWriter(os.Stdout, logFile)
-	LOGGER := slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	opts := &slog.HandlerOptions{
+		AddSource: true,
+		Level:     slog.LevelInfo,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && a.Key == slog.TimeKey {
+				a.Value = slog.StringValue(a.Value.Time().Format("01-02-2006 3:03:05 PM"))
+			} else if a.Key == slog.SourceKey {
+				if src, ok := a.Value.Any().(*slog.Source); ok {
+					fn := src.Function
+
+					if idx := strings.LastIndex(fn, "."); idx != -1 {
+						fn = fn[idx+1:]
+					}
+
+					return slog.String("function", fn)
+				}
+			}
+
+			return a
+		},
+	}
+
+	LOGGER := slog.New(slog.NewTextHandler(logWriter, opts))
 
 	mediaService, err := NewMediaService()
 	if err != nil {
-		LOGGER.Error("main: Failed to establish mediaService: %s" + err.Error())
+		LOGGER.Error("main: Failed to establish mediaService: " + err.Error())
 	}
 
 	app := application.New(application.Options{

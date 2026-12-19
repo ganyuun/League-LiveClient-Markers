@@ -27,7 +27,7 @@ func CheckClips() error {
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&parseTime=true", DBPATH))
 
 	if err != nil {
-		application.Get().Logger.Error("ListClips: Error reading database", "path", DBPATH, "error", err.Error())
+		application.Get().Logger.Error("Error reading database", "path", DBPATH, "error", err.Error())
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error reading database: " + err.Error()).Show()
 		return err
 	}
@@ -36,7 +36,7 @@ func CheckClips() error {
 
 	if err != nil {
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Encountered error accessing clips folder: " + err.Error()).Show()
-		application.Get().Logger.Error("checkClips: Error accessing clips folder", "path", CLIPPATH, "error", err.Error())
+		application.Get().Logger.Error("Error accessing clips folder", "path", CLIPPATH, "error", err.Error())
 		return err
 	}
 
@@ -44,7 +44,7 @@ func CheckClips() error {
 
 	if err != nil {
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Failed to begin transaction: " + err.Error()).Show()
-		application.Get().Logger.Error("checkClips: Failed to begin transaction", "error", err.Error())
+		application.Get().Logger.Error("Failed to begin transaction", "error", err.Error())
 		return err
 	}
 
@@ -64,7 +64,7 @@ func CheckClips() error {
 				out, err := cmd.CombinedOutput()
 
 				if err != nil {
-					application.Get().Logger.Warn("checkClips: Failed to get duration of clip", "clip", clip.Name(), "ffprobeOutput", out, "error", err.Error())
+					application.Get().Logger.Warn("Failed to get duration of clip", "clip", clip.Name(), "ffprobeOutput", out, "error", err.Error())
 					duration = 0.0
 				} else {
 					outString := string(out)
@@ -73,7 +73,7 @@ func CheckClips() error {
 					duration, err = strconv.ParseFloat(outString, 64)
 
 					if err != nil {
-						application.Get().Logger.Warn("checkClips: Failed to convert ffprobe output to float", "clip", clip.Name(), "error", err.Error())
+						application.Get().Logger.Warn("Failed to convert ffprobe output to float", "clip", clip.Name(), "error", err.Error())
 						duration = 0.0
 					}
 				}
@@ -85,7 +85,7 @@ func CheckClips() error {
 
 	if err = tx.Commit(); err != nil {
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Failed to commit transaction: " + err.Error()).Show()
-		application.Get().Logger.Error("checkClips: Failed to commit transaction", "error", err.Error())
+		application.Get().Logger.Error("Failed to commit transaction", "error", err.Error())
 
 		return err
 	}
@@ -97,7 +97,7 @@ func (g *ClipService) ListClips(filter string) ([]map[string]any, error) {
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)&parseTime=true", DBPATH))
 
 	if err != nil {
-		application.Get().Logger.Error("ListClips: Error reading database", "path", DBPATH, "error", err.Error())
+		application.Get().Logger.Error("Error reading database", "path", DBPATH, "error", err.Error())
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error reading database: " + err.Error()).Show()
 		return []map[string]any{}, err
 	}
@@ -130,7 +130,7 @@ func (g *ClipService) ListClips(filter string) ([]map[string]any, error) {
 	}
 
 	if err != nil {
-		application.Get().Logger.Error("ListClips: Error querying database", "error", err.Error())
+		application.Get().Logger.Error("Error querying database", "error", err.Error())
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Error querying database: " + err.Error()).Show()
 		return []map[string]any{}, err
 	}
@@ -153,7 +153,7 @@ func (g *ClipService) ListClips(filter string) ([]map[string]any, error) {
 		}
 
 		if err != nil {
-			application.Get().Logger.Error("ListClips: Encountered error while scanning", "error", err.Error())
+			application.Get().Logger.Error("Encountered error while scanning", "error", err.Error())
 			return nil, err
 		}
 
@@ -186,7 +186,7 @@ func (g *ClipService) ListClips(filter string) ([]map[string]any, error) {
 	}
 
 	if err := rows.Err(); err != nil {
-		application.Get().Logger.Error("ListClips: Encountered error iterating through clips rows", "error", err.Error())
+		application.Get().Logger.Error("Encountered error iterating through clips rows", "error", err.Error())
 		return []map[string]any{}, err
 	}
 
@@ -198,14 +198,14 @@ func generateThumbnail(filename string, thumbName string) error {
 	_, err := os.Stat(path)
 
 	if err != nil {
-		application.Get().Logger.Warn("ListClips: Failed to find thumbnail for clip", "clip", filename, "path", path, "error", err.Error())
+		application.Get().Logger.Warn("Failed to find thumbnail for clip", "clip", filename, "path", path, "error", err.Error())
 
 		cmd := exec.Command(FFMPEGPATH, "-y", "-ss", "00:00:01", "-i", fmt.Sprintf("%s%s", CLIPPATH, filename), "-frames:v", "1", fmt.Sprintf("%s%s", THUMBPATH, thumbName), "-loglevel", "error")
 		cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: 0x08000000}
 		_, err := cmd.CombinedOutput()
 
 		if err != nil {
-			application.Get().Logger.Warn("ListClips: Failed to create thumbnail", "clip", filename, "path", path, "error", err.Error())
+			application.Get().Logger.Warn("Failed to create thumbnail", "clip", filename, "path", path, "error", err.Error())
 			return err
 		}
 	}

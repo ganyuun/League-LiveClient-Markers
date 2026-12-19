@@ -2,8 +2,9 @@ package main
 
 import (
 	"encoding/json"
-	"log"
 	"os"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type SettingsService struct{}
@@ -82,10 +83,10 @@ func (g *SettingsService) UpdateSettings(newSettings map[string]any) error {
 	}
 
 	if err := os.WriteFile(SETTINGSPATH, settingsJSON, 0644); err != nil {
-		log.Printf("UpdateSettings: Failed to save new settings: %v", err)
+		application.Get().Logger.Error("Failed to save new settings", "error", err)
 		return err
 	}
 
-	log.Printf("UpdateSettings: Updated settings with %s.", newSettings)
+	application.Get().Logger.Info("UpdateSettings: Updated settings", "newSettings", newSettings)
 	return nil
 }

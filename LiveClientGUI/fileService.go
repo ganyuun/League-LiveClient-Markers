@@ -25,7 +25,7 @@ func (g *FileService) GetFavorites(folder string) []string {
 
 	if err != nil {
 		application.Get().Dialog.Error().SetTitle("Error").SetMessage("Failed to open database: " + err.Error()).Show()
-		application.Get().Logger.Error("GetFavorites: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 		return []string{}
 	}
 
@@ -37,7 +37,7 @@ func (g *FileService) GetFavorites(folder string) []string {
 
 		if err != nil {
 			application.Get().Dialog.Error().SetTitle("Error").SetMessage("Failed to query database: " + err.Error()).Show()
-			application.Get().Logger.Error("GetFavorites: Failed to query database", "error", err.Error())
+			application.Get().Logger.Error("Failed to query database", "error", err.Error())
 			return []string{}
 		}
 
@@ -54,14 +54,14 @@ func (g *FileService) GetFavorites(folder string) []string {
 		}
 
 		if err := rows.Err(); err != nil {
-			application.Get().Logger.Error("GetFavorites: Encountered error while querying for favorites", "error", err.Error())
+			application.Get().Logger.Error("Encountered error while querying for favorites", "error", err.Error())
 		}
 	case "clips":
 		rows, err := db.Query("SELECT Filename FROM favoriteClips")
 
 		if err != nil {
 			application.Get().Dialog.Error().SetTitle("Error").SetMessage("Failed to query database: " + err.Error()).Show()
-			application.Get().Logger.Error("GetFavorites: Failed to query database", "error", err.Error())
+			application.Get().Logger.Error("Failed to query database", "error", err.Error())
 			return []string{}
 		}
 
@@ -78,7 +78,7 @@ func (g *FileService) GetFavorites(folder string) []string {
 		}
 
 		if err := rows.Err(); err != nil {
-			application.Get().Logger.Error("GetFavorites: Encountered error while querying for favorites", "error", err.Error())
+			application.Get().Logger.Error("Encountered error while querying for favorites", "error", err.Error())
 		}
 	}
 
@@ -94,7 +94,7 @@ func (g *FileService) UpdateFavorites(folder string, filename string) (updatedFa
 			SetTitle("Error").
 			SetMessage("Failed to open database: " + err.Error()).
 			Show()
-		application.Get().Logger.Error("UpdateFavorites: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 		return []string{}
 	}
 
@@ -102,20 +102,20 @@ func (g *FileService) UpdateFavorites(folder string, filename string) (updatedFa
 	case "vods":
 		if favorites := g.GetFavorites("vods"); slices.Contains(favorites, filename) {
 			db.Exec("DELETE FROM favorites WHERE Filename = (?)", filename)
-			application.Get().Logger.Info("UpdateFavorites: Deleted VOD from favorites", "file", filename)
+			application.Get().Logger.Info("Deleted VOD from favorites", "file", filename)
 		} else {
 			db.Exec("INSERT INTO favorites VALUES (?)", filename)
-			application.Get().Logger.Info("UpdateFavorites: Added VOD to favorites", "file", filename)
+			application.Get().Logger.Info("Added VOD to favorites", "file", filename)
 		}
 
 		favorites = g.GetFavorites("vods")
 	case "clips":
 		if favorites := g.GetFavorites("clips"); slices.Contains(favorites, filename) {
 			db.Exec("DELETE FROM favoriteClips WHERE Filename = (?)", filename)
-			application.Get().Logger.Info("UpdateFavorites: Deleted clip from favorites", "file", filename)
+			application.Get().Logger.Info("Deleted clip from favorites", "file", filename)
 		} else {
 			db.Exec("INSERT INTO favoriteClips VALUES (?)", filename)
-			application.Get().Logger.Info("UpdateFavorites: Added clip to favorites", "file", filename)
+			application.Get().Logger.Info("Added clip to favorites", "file", filename)
 		}
 
 		favorites = g.GetFavorites("clips")
@@ -134,7 +134,7 @@ func (g *FileService) TrashFile(table string, filename string) error {
 			SetTitle("Error").
 			SetMessage("Failed to open database: " + err.Error()).
 			Show()
-		application.Get().Logger.Error("TrashFile: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 	}
 
 	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelReadCommitted})
@@ -152,7 +152,7 @@ func (g *FileService) TrashFile(table string, filename string) error {
 			SetMessage("Invalid table name: " + table).
 			Show()
 
-		application.Get().Logger.Error("TrashFile: Invalid table name", "table", table)
+		application.Get().Logger.Error("Invalid table name", "table", table)
 
 		return errors.New("Invalid table name")
 	}
@@ -163,7 +163,7 @@ func (g *FileService) TrashFile(table string, filename string) error {
 			SetMessage("Failed to update " + filename + " status to trash in database: " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("TrashFile: Failed to update file's status to trash in database", "filename", filename, "err", err.Error())
+		application.Get().Logger.Error("Failed to update file's status to trash in database", "filename", filename, "err", err.Error())
 		return err
 	}
 
@@ -173,12 +173,12 @@ func (g *FileService) TrashFile(table string, filename string) error {
 			SetMessage("Failed to commit transaction to delete " + filename + "from database: " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("TrashFile: Failed to commit transaction to database", "filename", filename, "err", err.Error())
+		application.Get().Logger.Error("Failed to commit transaction to database", "filename", filename, "err", err.Error())
 		return err
 	}
 
 	application.Get().Event.Emit("FileTrash")
-	application.Get().Logger.Info("TrashFile: Successfully sent file to trash", "file", filename)
+	application.Get().Logger.Info("Successfully sent file to trash", "file", filename)
 
 	return nil
 }
@@ -191,7 +191,7 @@ func (g *FileService) RestoreFile(table string, filename string) error {
 			SetTitle("Error").
 			SetMessage("Failed to open database: " + err.Error()).
 			Show()
-		application.Get().Logger.Error("RestoreFile: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 	}
 
 	tx, err := db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelReadCommitted})
@@ -209,7 +209,7 @@ func (g *FileService) RestoreFile(table string, filename string) error {
 			SetMessage("Invalid table name: " + table).
 			Show()
 
-		application.Get().Logger.Error("RestoreFile: Invalid table name", "table", table)
+		application.Get().Logger.Error("Invalid table name", "table", table)
 
 		return errors.New("Invalid table name")
 	}
@@ -220,12 +220,12 @@ func (g *FileService) RestoreFile(table string, filename string) error {
 			SetMessage("Failed to commit transaction to restore " + filename + " from the trash: " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("RestoreFile: Failed to commit transaction to database", "filename", filename, "err", err.Error())
+		application.Get().Logger.Error("Failed to commit transaction to database", "filename", filename, "err", err.Error())
 		return err
 	}
 
 	application.Get().Event.Emit("FileRestore")
-	application.Get().Logger.Info("RestoreFile: Successfully restored file from trash", "file", filename)
+	application.Get().Logger.Info("Successfully restored file from trash", "file", filename)
 	return nil
 }
 
@@ -240,7 +240,7 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 			SetMessage("Failed to open database: " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("DeleteFile: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 		return err
 	}
 
@@ -254,7 +254,7 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 			SetMessage("Failed to begin transaction: " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("DeleteFile: Failed to begin transaction", "filename", filename, "error", err.Error())
+		application.Get().Logger.Error("Failed to begin transaction", "filename", filename, "error", err.Error())
 		tx.Rollback()
 		return err
 	}
@@ -269,7 +269,7 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 				SetMessage("Failed to delete " + filename + " from database: " + err.Error()).
 				Show()
 
-			application.Get().Logger.Error("DeleteFile: Failed to delete file from the database", "filename", filename, "error", err.Error())
+			application.Get().Logger.Error("Failed to delete file from the database", "filename", filename, "error", err.Error())
 			return err
 		}
 	case "clips": // delete clip's database entry & thumbnail
@@ -281,7 +281,7 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 				SetMessage("Failed to delete " + filename + " from database: " + err.Error()).
 				Show()
 
-			application.Get().Logger.Error("DeleteFile: Failed to delete file from the database", "filename", filename, "error", err.Error())
+			application.Get().Logger.Error("Failed to delete file from the database", "filename", filename, "error", err.Error())
 			return err
 		}
 
@@ -294,7 +294,7 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 				SetMessage("Failed to delete thumbnail " + thumbnailPath + ": " + err.Error()).
 				Show()
 
-			application.Get().Logger.Error("DeleteFile: Failed to delete thumbnail", "filename", thumbnailPath, "err", err.Error())
+			application.Get().Logger.Error("Failed to delete thumbnail", "filename", thumbnailPath, "err", err.Error())
 		}
 	}
 
@@ -306,7 +306,7 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 			SetMessage("Failed to delete " + filename + ": " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("DeleteFile: Failed to delete file", "filename", filename, "err", err.Error())
+		application.Get().Logger.Error("Failed to delete file", "filename", filename, "err", err.Error())
 		return err
 	}
 
@@ -316,12 +316,12 @@ func (g *FileService) DeleteFile(folder string, filename string) error {
 			SetMessage("Failed to commit transaction to delete " + filename + "from database: " + err.Error()).
 			Show()
 
-		application.Get().Logger.Error("DeleteFile: Failed to commit transaction to delete file from database", "filename", filename, "err", err.Error())
+		application.Get().Logger.Error("Failed to commit transaction to delete file from database", "filename", filename, "err", err.Error())
 		return err
 	}
 
 	application.Get().Event.Emit("FileDelete")
-	application.Get().Logger.Info("DeleteFile: Deleted file successfully", "filename", filename)
+	application.Get().Logger.Info("Deleted file successfully", "filename", filename)
 	return nil
 }
 
@@ -338,7 +338,7 @@ func (g *FileService) RenameFile(folder string, filename string, newAlias string
 			SetTitle("Error").
 			SetMessage("Failed to open database: " + err.Error()).
 			Show()
-		application.Get().Logger.Error("RenameFile: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 
 		return err
 	}
@@ -350,7 +350,7 @@ func (g *FileService) RenameFile(folder string, filename string, newAlias string
 
 	application.Get().Event.Emit("FileRename")
 
-	application.Get().Logger.Info("RenameFile: Successfully renamed file", "filename", filename, "newAlias", newAlias)
+	application.Get().Logger.Info("Successfully renamed file", "filename", filename, "newAlias", newAlias)
 	return nil
 }
 
@@ -367,7 +367,7 @@ func folderSize(path string) (fileList []recording, sizeGB float64, err error) {
 	files := []recording{}
 
 	if err != nil {
-		application.Get().Logger.Error("folderSize: Failed to access VODs directory", "error", err.Error())
+		application.Get().Logger.Error("Failed to access VODs directory", "error", err.Error())
 		return nil, 0, err
 	}
 
@@ -379,7 +379,7 @@ func folderSize(path string) (fileList []recording, sizeGB float64, err error) {
 				info, err := file.Info()
 
 				if err != nil {
-					application.Get().Logger.Warn("folderSize: Failed to get file info", "file", file.Name(), "error", err.Error())
+					application.Get().Logger.Warn("Failed to get file info", "file", file.Name(), "error", err.Error())
 					continue
 				}
 
@@ -403,7 +403,7 @@ func AutoDelete() error {
 	db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 
 	if err != nil {
-		application.Get().Logger.Error("AutoDelete: Failed to open database", "error", err.Error())
+		application.Get().Logger.Error("Failed to open database", "error", err.Error())
 		return err
 	}
 
@@ -418,7 +418,7 @@ func AutoDelete() error {
 		}
 	} else {
 		application.Get().Logger.Warn(
-			"AutoDelete: Failed to query for favorite VODs, does the user have any saved?",
+			"Failed to query for favorite VODs, does the user have any saved?",
 			"error", err.Error(),
 		)
 	}
@@ -427,7 +427,7 @@ func AutoDelete() error {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"AutoDelete: Failed to read settings",
+			"Failed to read settings",
 			"error", err.Error(),
 		)
 
@@ -439,14 +439,14 @@ func AutoDelete() error {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"AutoDelete: Failed to get VOD folder size",
+			"Failed to get VOD folder size",
 			"error", err.Error(),
 		)
 
 		return err
 	}
 
-	application.Get().Logger.Info("AutoDelete: VODs folder size",
+	application.Get().Logger.Info("VODs folder size",
 		"size", fmt.Sprintf("%.2f GB", size),
 		"limit", fmt.Sprintf("%.2f GB", sizeLimit),
 	)
@@ -459,7 +459,7 @@ func AutoDelete() error {
 		`, "Trash")
 
 		if err != nil {
-			application.Get().Logger.Error("AutoDelete: Failed to query videos table", "error", err.Error())
+			application.Get().Logger.Error("Failed to query videos table", "error", err.Error())
 			return err
 		}
 
@@ -468,7 +468,7 @@ func AutoDelete() error {
 		vodTx, err := db.BeginTx(context.Background(), &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 
 		if err != nil {
-			application.Get().Logger.Error("AutoDelete: Failed to begin VOD transaction", "error", err.Error())
+			application.Get().Logger.Error("Failed to begin VOD transaction", "error", err.Error())
 			return err
 		}
 
@@ -482,7 +482,7 @@ func AutoDelete() error {
 			err = rows.Scan(&filename)
 
 			if err != nil {
-				application.Get().Logger.Error("AutoDelete: Encountered error while scanning", "error", err.Error())
+				application.Get().Logger.Error("Encountered error while scanning", "error", err.Error())
 				return err
 			}
 
@@ -493,7 +493,7 @@ func AutoDelete() error {
 		}
 
 		if rows.Err() != nil {
-			application.Get().Logger.Error("AutoDelete: Encountered error iterating through expired VOD rows", "error", err.Error())
+			application.Get().Logger.Error("Encountered error iterating through expired VOD rows", "error", err.Error())
 			return err
 		}
 
@@ -501,7 +501,7 @@ func AutoDelete() error {
 			err = os.Remove(vod["path"])
 
 			if err != nil {
-				application.Get().Logger.Error("AutoDelete: Failed to delete VOD", "error", err.Error())
+				application.Get().Logger.Error("Failed to delete VOD", "error", err.Error())
 				continue
 			}
 
@@ -511,7 +511,7 @@ func AutoDelete() error {
 		_, size, err = folderSize(VODPATH)
 
 		if err != nil {
-			application.Get().Logger.Error("AutoDelete: Failed to get VOD folder size", "error", err.Error())
+			application.Get().Logger.Error("Failed to get VOD folder size", "error", err.Error())
 			return err
 		}
 
@@ -532,7 +532,7 @@ func AutoDelete() error {
 
 					if anticipatedSize <= sizeLimit {
 						application.Get().Logger.Info(
-							"AutoDelete: Added VOD as a candidate for deletion",
+							"Added VOD as a candidate for deletion",
 							"file", vod.filename,
 							"folderSizePostDeletion", fmt.Sprintf("%.3f GB", anticipatedSize),
 						)
@@ -545,7 +545,7 @@ func AutoDelete() error {
 
 		if err := vodTx.Commit(); err != nil {
 			application.Get().Logger.Error(
-				"AutoDelete: Failed to commit VOD transaction",
+				"Failed to commit VOD transaction",
 				"error", err.Error(),
 			)
 
@@ -562,7 +562,7 @@ func AutoDelete() error {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"AutoDelete: Failed to query clips table",
+			"Failed to query clips table",
 			"error", err.Error(),
 		)
 
@@ -580,7 +580,7 @@ func AutoDelete() error {
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"AutoDelete: Encountered error while scanning",
+				"Encountered error while scanning",
 				"error", err.Error(),
 			)
 
@@ -596,7 +596,7 @@ func AutoDelete() error {
 
 	if err := rows.Err(); err != nil {
 		application.Get().Logger.Error(
-			"AutoDelete: Encountered error iterating through expired VOD rows",
+			"Encountered error iterating through expired VOD rows",
 			"error", err.Error(),
 		)
 
@@ -607,7 +607,7 @@ func AutoDelete() error {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"AutoDelete: Failed to begin clips transaction",
+			"Failed to begin clips transaction",
 			"error", err.Error(),
 		)
 
@@ -621,7 +621,7 @@ func AutoDelete() error {
 
 		if err != nil {
 			application.Get().Logger.Warn(
-				"AutoDelete: Failed to delete clip",
+				"Failed to delete clip",
 				"filename", clip["filename"],
 				"error", err.Error(),
 			)
@@ -636,7 +636,7 @@ func AutoDelete() error {
 
 	if err := clipTx.Commit(); err != nil {
 		application.Get().Logger.Error(
-			"AutoDelete: Failed to commit clips transaction",
+			"Failed to commit clips transaction",
 			"error", err.Error(),
 		)
 

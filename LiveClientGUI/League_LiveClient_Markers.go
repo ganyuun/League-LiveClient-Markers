@@ -30,7 +30,7 @@ func StartMarkers() {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"StartMarkers: Failed to get OBS Websocket credentials",
+			"Failed to get OBS Websocket credentials",
 			"error", err,
 		)
 
@@ -41,7 +41,7 @@ func StartMarkers() {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"StartMarkers: Failed to connect to OBS websocket",
+			"Failed to connect to OBS websocket",
 			"error", err,
 		)
 
@@ -53,13 +53,13 @@ func StartMarkers() {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"StartMarkers: Failed to get OBS websocket record status",
+			"Failed to get OBS websocket record status",
 			"error", err,
 		)
 	}
 
 	if status.OutputActive {
-		application.Get().Logger.Info("StartMarkers: OBS is currently recording!")
+		application.Get().Logger.Info("OBS is currently recording!")
 		outputCh := make(chan string)
 		outputStopped := make(chan bool)
 
@@ -85,7 +85,7 @@ func StartMarkers() {
 			status, err = obsClient.Record.GetRecordStatus()
 			delay = (status.OutputDuration / 1000) // outputDuration is in milliseconds, convert to sec
 			application.Get().Logger.Info(
-				"StartMarkers: Accounted for delay in recording due to the loading screen",
+				"Accounted for delay in recording due to the loading screen",
 				"currentDelay", delay,
 			)
 		}
@@ -96,7 +96,7 @@ func StartMarkers() {
 		hotkeyEvents := <-hotkey
 		if len(hotkeyEvents) > 0 {
 			application.Get().Logger.Info(
-				"StartMarkers: Got events from hotkey, appending to game events...",
+				"Got events from hotkey, appending to game events...",
 				"hotkeyEventCount", len(hotkeyEvents),
 			)
 
@@ -110,10 +110,10 @@ func StartMarkers() {
 			panic(err)
 		}
 
-		application.Get().Logger.Info("StartMarkers: Wrote events to file successfully!")
+		application.Get().Logger.Info("Wrote events to file successfully!")
 	} else {
 		application.Get().Logger.Info(
-			"StartMarkers: OBS not recording. Starting GUI...",
+			"OBS not recording. Starting GUI...",
 		)
 	}
 }
@@ -147,7 +147,7 @@ func obsListener(client *goobs.Client, output chan string, outputStopped chan bo
 			if e.OutputState == "OBS_WEBSOCKET_OUTPUT_STOPPED" {
 				if _, vodName, found := strings.CutLast(e.OutputPath, "/"); found == true {
 					application.Get().Logger.Info(
-						"obsListener: Recording stopped!",
+						"Recording stopped!",
 						"outputState", e.OutputState,
 						"outputPath", vodName,
 					)
@@ -155,7 +155,7 @@ func obsListener(client *goobs.Client, output chan string, outputStopped chan bo
 					output <- vodName
 				} else {
 					application.Get().Logger.Info(
-						"obsListener: Recording stopped",
+						"Recording stopped!",
 						"outputState", e.OutputState,
 						"outputPath", vodName,
 					)
@@ -177,34 +177,34 @@ func initHotkey(client *goobs.Client, ctx context.Context, hotkeyEvents chan []g
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"initHotkey: Failed to register hotkey",
+			"Failed to register hotkey",
 			"error", err,
 		)
 
 		hotkeyEvents <- custom
 	}
 
-	application.Get().Logger.Info("initHotkey: Successfully registered hotkey!")
+	application.Get().Logger.Info("Successfully registered hotkey!")
 
 	defer hk.Unregister()
 
 	for {
 		select {
 		case <-ctx.Done():
-			application.Get().Logger.Info("initHotkey: Shutting down hotkey!")
+			application.Get().Logger.Info("Shutting down hotkey!")
 			hotkeyEvents <- custom
 		case <-hk.Keydown():
 			status, err := client.Record.GetRecordStatus()
 
 			if err != nil {
 				application.Get().Logger.Error(
-					"initHotkey: Failed to get current time from OBS client",
+					"Failed to get current time from OBS client",
 					"error", err,
 				)
 			} else {
 				currentTime := (status.OutputDuration / 1000) // convert outputDuration from ms -> sec
 				application.Get().Logger.Info(
-					"initHotkey: Added custom event",
+					"Added custom event",
 					"currentTime", currentTime,
 				)
 
@@ -221,7 +221,7 @@ type returnedInfo struct {
 	isDelay  bool
 }
 
-func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err error) {
+func getPlayerInfo(client *http.Client) (returnedInfo, error) {
 	type playerInfo struct {
 		ActivePlayer struct {
 			RiotName string `json:"riotIdGameName"`
@@ -248,7 +248,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 	resp, err := client.Get(ALLDATA)
 
 	if err != nil {
-		application.Get().Logger.Warn("getPlayerInfo: Failed to get JSON data from ALLDATA endpoint! Trying again in 10 sec...")
+		application.Get().Logger.Warn("Failed to get JSON data from ALLDATA endpoint! Trying again in 10 sec...")
 
 		for i := range 5 {
 			time.Sleep(10 * time.Second)
@@ -264,7 +264,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 			resp.Body.Close()
 
 			if i == 5 {
-				application.Get().Logger.Error("getPlayerInfo: League client not open! Quitting...")
+				application.Get().Logger.Error("League client not open! Quitting...")
 				return returnedInfo{}, err
 			}
 		}
@@ -279,7 +279,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 		// block script until it can get the user's username/tagline/other ingame stuff successfully, or use saved username as fallback
 		if len(info.AllPlayers) > 0 {
 			application.Get().Logger.Info(
-				"getPlayerInfo: Got the player's information!",
+				"Got the player's information!",
 				"riotName", info.ActivePlayer.RiotName,
 				"tagline", info.ActivePlayer.Tagline,
 				"firstRiotName", info.AllPlayers[0].RiotName,
@@ -318,7 +318,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 				if err != nil {
 					application.Get().Logger.Error(
-						"getPlayerInfo: Failed to get JSON data from ALLDATA endpoint while running in for loop!",
+						"Failed to get JSON data from ALLDATA endpoint while running in for loop!",
 						"error", err,
 					)
 
@@ -330,7 +330,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 					if err != nil {
 						application.Get().Logger.Error(
-							"getPlayerInfo: Failed to decode JSON from ALLDATA endpoint!",
+							"Failed to decode JSON from ALLDATA endpoint!",
 							"error", err,
 						)
 
@@ -339,7 +339,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 					if len(info.AllPlayers) > 0 {
 						application.Get().Logger.Info(
-							"getPlayerInfo: Got the player's information!",
+							"Got the player's information!",
 							"riotName", info.ActivePlayer.RiotName,
 							"tagline", info.ActivePlayer.Tagline,
 							"firstRiotName", info.AllPlayers[0].RiotName,
@@ -354,7 +354,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"getPlayerInfo: Failed to decode JSON from ALLDATA endpoint!",
+				"Failed to decode JSON from ALLDATA endpoint!",
 				"error", err,
 			)
 
@@ -367,7 +367,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"getPlayerInfo: Failed to read settings",
+			"Failed to read settings",
 			"error", err,
 		)
 
@@ -382,7 +382,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"getPlayerInfo: Failed to update settings",
+				"Failed to update settings",
 				"error", err,
 			)
 
@@ -395,7 +395,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"getPlayerInfo: Failed to get JSON data from EVENTDATA endpoint!",
+			"Failed to get JSON data from EVENTDATA endpoint!",
 			"error", err,
 		)
 
@@ -406,7 +406,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"getPlayerInfo: Failed to decode JSON from EVENTDATA endpoint!",
+			"Failed to decode JSON from EVENTDATA endpoint!",
 			"error", err,
 		)
 
@@ -416,7 +416,7 @@ func getPlayerInfo(client *http.Client) (playerInformation returnedInfo, err err
 	// the loading screen is most likely included in the recording, which will cause a delay
 	// if there are 2+ events already available in the API (one of them should be GameStart), it's most likely that we're rejoining a game, so don't account for any delay
 	application.Get().Logger.Info(
-		"getPlayerInfo: Event(s) found in API",
+		"Event(s) found in API",
 		"count", len(overview.EventList),
 	)
 
@@ -451,7 +451,7 @@ type gameEvent struct {
 type leagueEvents []gameEvent
 
 func getEvents(client *http.Client, outputStopped chan bool) leagueEvents {
-	application.Get().Logger.Info("getEvents: Started saving events!")
+	application.Get().Logger.Info("Started saving events!")
 
 	var wrapper struct {
 		Events []gameEvent `json:"Events"`
@@ -464,7 +464,7 @@ func getEvents(client *http.Client, outputStopped chan bool) leagueEvents {
 
 		if err != nil {
 			application.Get().Logger.Warn(
-				"getEvents: Failed to get JSON from EVENTDATA endpoint! Is the game closed?",
+				"Failed to get JSON from EVENTDATA endpoint! Is the game closed?",
 				"error", err,
 			) // error might occur when game closes
 
@@ -480,7 +480,7 @@ func getEvents(client *http.Client, outputStopped chan bool) leagueEvents {
 
 			if err != nil {
 				application.Get().Logger.Error(
-					"getEvents: Failed to decode JSON from EVENTDATA endpoint! %v",
+					"Failed to decode JSON from EVENTDATA endpoint! %v",
 					"error", err,
 				)
 
@@ -492,7 +492,7 @@ func getEvents(client *http.Client, outputStopped chan bool) leagueEvents {
 			select {
 			case val, ok := <-outputStopped:
 				if val && ok {
-					application.Get().Logger.Info("getEvents: OBS recording stopped! Ending getEvents loop.")
+					application.Get().Logger.Info("OBS recording stopped! Ending getEvents loop.")
 					return events
 				}
 			default:
@@ -550,7 +550,7 @@ func writeToFile(filenameCh chan string, champ string, mode string, events []con
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"writeToFile: Encountered error opening SQLite3 database! %v",
+			"Encountered error opening SQLite3 database!",
 			"error", err,
 		)
 
@@ -566,7 +566,7 @@ func writeToFile(filenameCh chan string, champ string, mode string, events []con
 
 		if err != nil {
 			application.Get().Logger.Warn(
-				"writeToFile: Calling getGameResult() failed",
+				"Calling getGameResult() failed",
 				"error", err,
 			)
 		}
@@ -595,7 +595,7 @@ func writeToFile(filenameCh chan string, champ string, mode string, events []con
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"writeToFile: Failed to create SQLite3 transaction to write events",
+				"Failed to create SQLite3 transaction to write events",
 				"error", err,
 			)
 
@@ -613,7 +613,7 @@ func writeToFile(filenameCh chan string, champ string, mode string, events []con
 
 			if err != nil {
 				application.Get().Logger.Error(
-					"writeToFile: Encountered an error while writing events transaction",
+					"Encountered an error while writing events transaction",
 					"error", err,
 				)
 
@@ -623,7 +623,7 @@ func writeToFile(filenameCh chan string, champ string, mode string, events []con
 
 		if err := eventTx.Commit(); err != nil {
 			application.Get().Logger.Error(
-				"writeToFile: Encountered an error while committing events transaction",
+				"Encountered an error while committing events transaction",
 				"error", err,
 			)
 
@@ -657,7 +657,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"writeToFile: Failed to marshal body for requesting PUUID!",
+				"Failed to marshal body for requesting PUUID!",
 				"error", err,
 			)
 
@@ -668,7 +668,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"getGameResult: Failed to POST request for user PUUID!",
+				"Failed to POST request for user PUUID!",
 				"error", err,
 			)
 
@@ -682,7 +682,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 			if err != nil {
 				application.Get().Logger.Error(
-					"getGameResult: Failed to decode API response for User's PUUID!",
+					"Failed to decode API response for User's PUUID!",
 					"error", err,
 				)
 
@@ -696,7 +696,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"getGameResult: Failed to update settings",
+				"Failed to update settings",
 				"error", err,
 			)
 
@@ -715,7 +715,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"getGameResult: Failed to marshal body for requesting game result!",
+			"Failed to marshal body for requesting game result!",
 			"error", err,
 		)
 
@@ -726,7 +726,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 	if err != nil {
 		application.Get().Logger.Error(
-			"getGameResult: Failed to POST request for game result!",
+			"Failed to POST request for game result!",
 			"error", err,
 		)
 
@@ -740,7 +740,7 @@ func getGameResult(client *http.Client) (result string, err error) {
 
 		if err != nil {
 			application.Get().Logger.Error(
-				"getGameResult: Failed to decode API response for match result!",
+				"Failed to decode API response for match result!",
 				"error", err,
 			)
 
