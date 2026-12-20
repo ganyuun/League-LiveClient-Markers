@@ -90,7 +90,7 @@ func main() {
 
 	defer logFile.Close()
 
-	logWriter := io.MultiWriter(os.Stdout, logFile)
+	logWriter := io.Writer(logFile)
 
 	opts := &slog.HandlerOptions{
 		AddSource: true,
@@ -115,6 +115,7 @@ func main() {
 	}
 
 	LOGGER := slog.New(slog.NewTextHandler(logWriter, opts))
+	slog.SetDefault(LOGGER)
 
 	mediaService, err := NewMediaService()
 	if err != nil {
@@ -135,7 +136,6 @@ func main() {
 			Handler:    application.AssetFileServerFS(assets),
 			Middleware: assetMiddleware(),
 		},
-		Logger: LOGGER,
 	})
 
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
@@ -150,7 +150,7 @@ func main() {
 
 	if migrationNeeded, err := MigrateSQLite(); err == nil {
 		if migrationNeeded == true {
-			LOGGER.Info("main: Migration from .csv to SQLite3 successful")
+			slog.Info("main: Migration from .csv to SQLite3 successful")
 		}
 	} else {
 		app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
@@ -172,7 +172,7 @@ func main() {
 	err = app.Run()
 
 	if err != nil {
-		LOGGER.Error("main: Failed to run GUI", "error", err.Error())
-		app.Dialog.Error().SetTitle("Error").SetMessage(err.Error()).Show()
+		slog.Error("Failed to run GUI", "error", err.Error())
+		app.Dialog.Error().SetTitle("Error").SetMessage("Failed to run GUI: " + err.Error()).Show()
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/csv"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"slices"
@@ -13,7 +14,6 @@ import (
 	"syscall"
 
 	"github.com/gocarina/gocsv"
-	"github.com/wailsapp/wails/v3/pkg/application"
 	_ "modernc.org/sqlite"
 )
 
@@ -45,7 +45,7 @@ func MigrateSQLite() (bool, error) {
 
 		db, err := sql.Open("sqlite", fmt.Sprintf("file:%s?_pragma=foreign_keys(1)", DBPATH))
 		if err != nil {
-			application.Get().Logger.Error("Failed to open database", "path", DBPATH, "error", err.Error())
+			slog.Error("Failed to open database", "path", DBPATH, "error", err.Error())
 			return true, err
 		}
 
@@ -148,7 +148,7 @@ func MigrateSQLite() (bool, error) {
 		`)
 
 		if err != nil {
-			application.Get().Logger.Error("Failed to create table/trigger in database", "error", err.Error())
+			slog.Error("Failed to create table/trigger in database", "error", err.Error())
 			return true, err
 		}
 
@@ -160,7 +160,7 @@ func MigrateSQLite() (bool, error) {
 			eventFile, err := os.OpenFile(EVENTPATH, os.O_RDONLY, 0644)
 
 			if err != nil {
-				application.Get().Logger.Error("Failed to open events.csv", "path", EVENTPATH, "error", err.Error())
+				slog.Error("Failed to open events.csv", "path", EVENTPATH, "error", err.Error())
 				return true, err
 			}
 
@@ -169,7 +169,7 @@ func MigrateSQLite() (bool, error) {
 			events := []*event{}
 
 			if err := gocsv.UnmarshalFile(eventFile, &events); err != nil {
-				application.Get().Logger.Error("Failed to unmarshal events", "error", err.Error())
+				slog.Error("Failed to unmarshal events", "error", err.Error())
 				return true, err
 			}
 
@@ -177,7 +177,7 @@ func MigrateSQLite() (bool, error) {
 				videoTx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 
 				if err != nil {
-					application.Get().Logger.Error("Failed to start videos transaction", "error", err.Error())
+					slog.Error("Failed to start videos transaction", "error", err.Error())
 					return true, err
 				}
 
@@ -202,7 +202,7 @@ func MigrateSQLite() (bool, error) {
 
 						kda := fmt.Sprintf("%d/%d/%d", killCount, deathCount, assistCount)
 
-						application.Get().Logger.Info("Found KDA for VOD", "kda", kda, "filename", video.Name())
+						slog.Info("Found KDA for VOD", "kda", kda, "filename", video.Name())
 
 						_, err = videoTx.ExecContext(
 							ctx,
@@ -221,17 +221,17 @@ func MigrateSQLite() (bool, error) {
 				}
 
 				if err = videoTx.Commit(); err != nil {
-					application.Get().Logger.Error("Failed to insert videos, transaction rolled back", "error", err.Error())
+					slog.Error("Failed to insert videos, transaction rolled back", "error", err.Error())
 					return true, err
 				}
 
-				application.Get().Logger.Info("Finished adding videos")
+				slog.Info("Finished adding videos")
 
 				// populating events table
 				eventTx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 
 				if err != nil {
-					application.Get().Logger.Error("Failed to start events transaction", "error", err.Error())
+					slog.Error("Failed to start events transaction", "error", err.Error())
 					return true, err
 				}
 
@@ -241,7 +241,7 @@ func MigrateSQLite() (bool, error) {
 					sec, err := strconv.ParseFloat(time[1], 32)
 
 					if err != nil {
-						application.Get().Logger.Error("Failed to convert eventTime to float", "error", err.Error())
+						slog.Error("Failed to convert eventTime to float", "error", err.Error())
 						return true, err
 					}
 
@@ -256,13 +256,13 @@ func MigrateSQLite() (bool, error) {
 
 				if err = eventTx.Commit(); err != nil {
 					eventTx.Rollback()
-					application.Get().Logger.Error("Failed to insert events, transaction rolled back", "error", err.Error())
+					slog.Error("Failed to insert events, transaction rolled back", "error", err.Error())
 				}
 
-				application.Get().Logger.Info("Finished adding events")
+				slog.Info("Finished adding events")
 			}
 		} else {
-			application.Get().Logger.Warn("Failed to check if events.csv exists", "path", EVENTPATH, "error", err.Error())
+			slog.Warn("Failed to check if events.csv exists", "path", EVENTPATH, "error", err.Error())
 		}
 
 		// populating favorites if it exists
@@ -271,7 +271,7 @@ func MigrateSQLite() (bool, error) {
 			f, err := os.OpenFile(FAVSPATH, os.O_RDONLY, 0644)
 
 			if err != nil {
-				application.Get().Logger.Error("MigrateSQLite: Failed to open favoritedVODs.csv", "path", FAVSPATH, "error", err.Error())
+				slog.Error("MigrateSQLite: Failed to open favoritedVODs.csv", "path", FAVSPATH, "error", err.Error())
 				return true, err
 			}
 
@@ -281,7 +281,7 @@ func MigrateSQLite() (bool, error) {
 			favorites, err := r.ReadAll()
 
 			if err != nil {
-				application.Get().Logger.Error("MigrateSQLite: Failed to read favoritedVODs.csv", "path", FAVSPATH, "error", err.Error())
+				slog.Error("MigrateSQLite: Failed to read favoritedVODs.csv", "path", FAVSPATH, "error", err.Error())
 				return true, err
 			}
 
@@ -305,28 +305,28 @@ func MigrateSQLite() (bool, error) {
 				}
 
 				if err = favTx.Commit(); err != nil {
-					application.Get().Logger.Error("MigrateSQLite: Failed to insert all favorites, transaction rolled back", "error", err.Error())
+					slog.Error("MigrateSQLite: Failed to insert all favorites, transaction rolled back", "error", err.Error())
 					return true, err
 				}
 
-				application.Get().Logger.Info("MigrateSQLite: Finished adding favorites")
+				slog.Info("MigrateSQLite: Finished adding favorites")
 			}
 		} else {
-			application.Get().Logger.Warn("Failed to check if favoritedVods.csv exists", "path", FAVSPATH, "error", err.Error())
+			slog.Warn("Failed to check if favoritedVods.csv exists", "path", FAVSPATH, "error", err.Error())
 		}
 
 		// populating clips table
 		clipDir, err := os.ReadDir(CLIPPATH)
 
 		if err != nil {
-			application.Get().Logger.Error("Failed to read clips directory", "path", CLIPPATH, "error", err.Error())
+			slog.Error("Failed to read clips directory", "path", CLIPPATH, "error", err.Error())
 			return true, err
 		}
 
 		clipTx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 
 		if err != nil {
-			application.Get().Logger.Error("Failed to start clips transaction", "path", THUMBPATH, "error", err.Error())
+			slog.Error("Failed to start clips transaction", "path", THUMBPATH, "error", err.Error())
 			return true, err
 		}
 
@@ -343,7 +343,7 @@ func MigrateSQLite() (bool, error) {
 				out, err := cmd.CombinedOutput()
 
 				if err != nil {
-					application.Get().Logger.Warn("Failed to get duration of clip", "clip", clip.Name(), "ffprobeOutput", out, "error", err.Error())
+					slog.Warn("Failed to get duration of clip", "clip", clip.Name(), "ffprobeOutput", out, "error", err.Error())
 					duration = 0.0
 				} else {
 					outString := string(out)
@@ -352,7 +352,7 @@ func MigrateSQLite() (bool, error) {
 					duration, err = strconv.ParseFloat(outString, 64)
 
 					if err != nil {
-						application.Get().Logger.Warn("Failed to convert ffprobe output to float", "clip", clip.Name(), "error", err.Error())
+						slog.Warn("Failed to convert ffprobe output to float", "clip", clip.Name(), "error", err.Error())
 						duration = 0.0
 					}
 				}
@@ -361,12 +361,12 @@ func MigrateSQLite() (bool, error) {
 			}
 		}
 
-		application.Get().Logger.Warn("Finished adding clips")
+		slog.Warn("Finished adding clips")
 
 		err = clipTx.Commit()
 
 		if err != nil {
-			application.Get().Logger.Error("Failed to commit clips transaction", "error", err.Error())
+			slog.Error("Failed to commit clips transaction", "error", err.Error())
 			return true, err
 		}
 
