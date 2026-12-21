@@ -10,11 +10,22 @@ import TablePagination from '@mui/material/TablePagination';
 import Tooltip from '@mui/material/Tooltip'
 import IconButton from '@mui/material/IconButton';
 import LaunchIcon from '@mui/icons-material/Launch';
+import type { Theme } from '@mui/material/styles';
+import { useTheme } from '@mui/material/styles';
+import FormControl from '@mui/material/FormControl';
+import OutlinedInput from '@mui/material/OutlinedInput';
+import InputLabel from '@mui/material/InputLabel';
+import Select from '@mui/material/Select';
+import MenuItem from '@mui/material/MenuItem';
+import type { SelectChangeEvent } from '@mui/material/Select';
+import Chip from '@mui/material/Chip';
 import { CSSProperties } from "@mui/material/styles";
 import { Video, VideoSkin } from "@videojs/react/video";
-import { createPlayer, timeFeature, volumeFeature, playbackFeature, selectTime,
-    usePlayer, controlsFeature, pipFeature, fullscreenFeature, 
-    selectPlayback, TimeSlider, useCreateTextTrack } from '@videojs/react'
+import { 
+    createPlayer, timeFeature, volumeFeature, 
+    playbackFeature, selectTime, usePlayer, 
+    controlsFeature, pipFeature, fullscreenFeature, 
+    selectPlayback } from '@videojs/react'
 import { useSearchParams } from "react-router-dom";
 import { MediaService, VodService } from '../../../bindings/LiveClient'
 import React from "react";
@@ -31,7 +42,7 @@ function SeekVod({ seconds }: { seconds: number }) {
     const handleSeek = async () => {
         if (!seeker || !player) { return; }
         
-        const position = await seeker?.seek(seconds);
+        const position = await seeker?.seek(seconds - 1);
         player.play();
         console.log(`Seeked to ${position} successfully!`);
     };
@@ -45,6 +56,17 @@ function SeekVod({ seconds }: { seconds: number }) {
     )
 }
 
+const ITEM_HEIGHT = 48;
+const ITEM_PADDING_TOP = 8;
+
+function getStyles(name: string, personName: string[], theme: Theme) {
+    return {
+        fontWeight: personName.includes(name)
+            ? theme.typography.fontWeightMedium
+            : theme.typography.fontWeightRegular,
+    };
+}
+
 export function WatchVod() {
     const [searchParams] = useSearchParams();
     const filename = searchParams.get('filename');
@@ -53,6 +75,15 @@ export function WatchVod() {
     React.useEffect(() => {
         if (filename) { MediaService.GetVodURL(filename).then((url) => setSrc(url)); }
     }, [filename]);
+
+    const theme = useTheme();
+    const allFilters = ['ChampionKill', 'Multikill', 'Assist', 'Death', 'Ace', 'Custom'];
+    const [eventFilter, setEventFilter] = React.useState<Array<string>>(["ChampionKill", "Assist", "Death", "Custom"]);
+
+    const handleFilterChange = (event: SelectChangeEvent<typeof eventFilter>) => {
+        const {target: {value},} = event
+        setEventFilter( typeof value === 'string' ? value.split(',') : value, );
+    };
 
     const [events, setEvents] = React.useState<Array<Record<string, any>>>([]);
 
@@ -69,7 +100,7 @@ export function WatchVod() {
         setRowsPerPage(+event.target.value);
         setPage(0);
     };
-    const emptyRows = page > 0 ? Math.max(0, (1 + page) * rowsPerPage - events.length) : 0;
+    const emptyRows = page > 0 ? Math.max(0, (1 + page) * rowsPerPage - events.filter((event) => eventFilter.includes(event.EventName)).length) : 0;
 
     if (!src) return (
         <>
@@ -92,47 +123,93 @@ export function WatchVod() {
                 <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 3, marginBottom: 3 }}>
                     <Player>
                         <VideoSkin style={{ 
-                            width: "60%", height: "70%", marginBottom: 6, 
-                            '--media-controls-before-start': 'visible', aspectRatio: '16/9',
-                            flexGrow: 2 } as CSSProperties}
+                            flex: "3 2.5 70%", 
+                            maxHeight: "75vh",
+                            '--media-controls-before-start': 'visible', aspectRatio: '16/9' } as CSSProperties}
                         >
                             <Video key={filename} src={src} id="vodPlayer" preload="metadata" playsInline />
                         </VideoSkin>
-
-                        <Paper sx={{ width: "fit-content", height: "fit-content", flex: "1 | flex-grow || 30%" }} elevation = {2}>
-                            <Table sx={{ width: '100%', height: '100%' }} size="small">
-                                <TableHead>
-                                    <TableRow>
-                                        <TableCell>Event</TableCell>
-                                        <TableCell>Time</TableCell>
-                                        <TableCell align="right">Seek</TableCell>
-                                    </TableRow>
-                                </TableHead>
-                                <TableBody>
-                                    {events.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
-                                    .map((event) => (
-                                        <TableRow key={event.Row} >
-                                            <TableCell>{ event.EventName }</TableCell>
-                                            <TableCell>{ formatTime(event.EventTime) }</TableCell>
-                                            <TableCell align="right"> <SeekVod seconds={event.EventTime} /> </TableCell>
-                                        </TableRow>
-                                    ))}
-                                    { emptyRows > 0 && ( <TableRow style={{ height: 53 * emptyRows }} /> )}
-                                </TableBody>
-                            </Table>
-                            <TablePagination 
-                                component="div"
-                                count={events.length}
-                                rowsPerPageOptions={[5, 10, 25]}
-                                page={page}
-                                onPageChange={handleChangePage}
-                                rowsPerPage={rowsPerPage}
-                                onRowsPerPageChange={handleChangeRowsPerPage}
-                                sx={{ width: 'fit-content' }}
-                            />
-                        </Paper>
                         
-                        <Box sx={{ width: "100%" }}>
+                        <Box sx={{ flexDirection: "column" }}>
+                            <FormControl sx={{ width: 381, marginBottom: 2 }}>
+                                <InputLabel id="filterLabel">Filter Events</InputLabel>
+                                <Select
+                                    labelId='filterLabel'
+                                    id="eventFilterSelect"
+                                    multiple
+                                    value={eventFilter}
+                                    renderValue={(selected) => (
+                                        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.5 }}>
+                                            {selected.map((value) => (
+                                                <Chip key={value} label={value} size="small" />
+                                            ))}
+                                        </Box>
+                                    )}
+                                    onChange={handleFilterChange}
+                                    input={ <OutlinedInput label="Filter Events" /> }
+                                    MenuProps={
+                                        { 
+                                            slotProps: { 
+                                                paper: { 
+                                                    style: {
+                                                        maxHeight: ITEM_HEIGHT * 4.5 + ITEM_PADDING_TOP, width: 250, },
+                                                    }, 
+                                            }, 
+                                        }
+                                    }
+                                >
+                                    {allFilters.map((filter) => (
+                                        <MenuItem
+                                            key={filter}
+                                            value={filter}
+                                            style={getStyles(filter, eventFilter, theme)}
+                                        >
+                                            {filter}
+                                        </MenuItem>
+                                    ))}
+                                </Select>
+                            </FormControl>
+
+                            <Paper sx={{ width: "fit-content", height: "fit-content", flex: "0.2 0.2 content" }} elevation = {2}>
+                                <Table sx={{ width: '100%', height: '100%' }} size="small">
+                                    <TableHead>
+                                        <TableRow>
+                                            <TableCell>Event</TableCell>
+                                            <TableCell>Time</TableCell>
+                                            <TableCell align="right">Seek</TableCell>
+                                        </TableRow>
+                                    </TableHead>
+                                    <TableBody>
+                                        {
+                                            events
+                                                .filter((event) => eventFilter.includes(event.EventName))
+                                                .slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage)
+                                                .map((event) => (
+                                                    <TableRow key={event.Row} >
+                                                        <TableCell>{ event.EventName }</TableCell>
+                                                        <TableCell>{ formatTime(event.EventTime) }</TableCell>
+                                                        <TableCell align="right"> <SeekVod seconds={event.EventTime} /> </TableCell>
+                                                    </TableRow>
+                                                ))
+                                                
+                                        }
+                                        { emptyRows > 0 && ( <TableRow style={{ height: 53 * emptyRows }} /> )}
+                                    </TableBody>
+                                </Table>
+                                <TablePagination 
+                                    component="div"
+                                    count={events.filter((event) => eventFilter.includes(event.EventName)).length}
+                                    rowsPerPageOptions={[5, 10, 15]}
+                                    page={page}
+                                    onPageChange={handleChangePage}
+                                    rowsPerPage={rowsPerPage}
+                                    onRowsPerPageChange={handleChangeRowsPerPage}
+                                    sx={{ width: 'fit-content' }}
+                                />
+                            </Paper>
+                        </Box>
+                        
+                        <Box sx={{ width: "100%", flexShrink: 0 }}>
                             <ClipVod filename={filename} />
                         </Box>
                     </Player>

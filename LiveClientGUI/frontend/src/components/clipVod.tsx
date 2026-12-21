@@ -113,7 +113,7 @@ export function ClipVod({ filename }) {
                     <DialogContent>Clip created successfully! Would you like to watch it now?</DialogContent>
                     <DialogActions>
                         <Link to={`../clip/watch?filename=${clipName}`}> <Button onClick={ handleDialogClose } >Yes</Button> </Link>
-                        <Button onClick={ () => handleDialogClose } >No</Button>
+                        <Button onClick={ handleDialogClose } >No</Button>
                         <Button onClick={ () => { handleDialogClose; FileService.RevealFile("clips", clipName) } } >Open in File Explorer</Button>
                     </DialogActions>
                 </Dialog>
