@@ -371,15 +371,15 @@ type recording struct {
 }
 
 // returns size of folder in GB
-func folderSize(path string) (fileList []recording, sizeGB float64, err error) {
+func folderSize(path string) (sizeGB float64, err error) {
 	dirFiles, err := os.ReadDir(path)
 	slices.Reverse(dirFiles) // newest to oldest -> oldest to newest
 
 	files := []recording{}
 
 	if err != nil {
-		slog.Error("Failed to access VODs directory", "error", err.Error())
-		return nil, 0, err
+		slog.Debug("Failed to access VODs directory", "error", err.Error())
+		return 0, err
 	}
 
 	size := 0.0
@@ -403,11 +403,9 @@ func folderSize(path string) (fileList []recording, sizeGB float64, err error) {
 				size += float64(info.Size()) / (1 << 30)
 			}
 		}
-
-		return files, size, nil
 	}
 
-	return files, 0, nil
+	return size, nil
 }
 
 func AutoDelete() error {
@@ -420,42 +418,18 @@ func AutoDelete() error {
 
 	defer db.Close()
 
-	// work on VODs first
-	vodFavorites := []string{}
-	rows, err := db.Query("SELECT Filename FROM favorites")
-
-	if err == nil {
-		for rows.Next() {
-			var filename string
-			vodFavorites = append(vodFavorites, filename)
-		}
-	} else {
-		slog.Warn(
-			"Failed to query for favorite VODs, does the user have any saved?",
-			"error", err.Error(),
-		)
-	}
-
 	settings, err := NewSettingsService().ReadSettings()
 
 	if err != nil {
-		slog.Error(
-			"Failed to read settings",
-			"error", err.Error(),
-		)
-
+		slog.Error("Failed to read settings", "error", err.Error())
 		return err
 	}
 
 	sizeLimit := settings["vodFolderSizeLimit"].(float64)
-	vods, size, err := folderSize(VODPATH)
+	size, err := folderSize(VODPATH)
 
 	if err != nil {
-		slog.Error(
-			"Failed to get VOD folder size",
-			"error", err.Error(),
-		)
-
+		slog.Error("Failed to get VOD folder size", "error", err.Error())
 		return err
 	}
 
@@ -464,6 +438,8 @@ func AutoDelete() error {
 		"limit", fmt.Sprintf("%.2f GB", sizeLimit),
 	)
 
+	// delete expired vods first
+	// if size is still greater than the limit, set older VODs to be deleted in a week
 	if size >= sizeLimit {
 		rows, err := db.Query(`
 			SELECT Filename
@@ -487,7 +463,7 @@ func AutoDelete() error {
 
 		defer vodTx.Rollback()
 
-		expiredVods := []map[string]string{}
+		expiredVods := []string{}
 
 		for rows.Next() {
 			var filename string
@@ -499,10 +475,7 @@ func AutoDelete() error {
 				return err
 			}
 
-			expiredVods = append(expiredVods,
-				map[string]string{
-					"filename": filename,
-					"path":     fmt.Sprintf("%s%s", VODPATH, filename)})
+			expiredVods = append(expiredVods, filename)
 		}
 
 		if rows.Err() != nil {
@@ -511,47 +484,95 @@ func AutoDelete() error {
 		}
 
 		for _, vod := range expiredVods {
-			err = os.Remove(vod["path"])
+			path := fmt.Sprintf("%s%s", VODPATH, vod)
+			err = os.Remove(path)
 
 			if err != nil {
 				slog.Error("Failed to delete VOD", "error", err.Error())
 				continue
 			}
 
-			vodTx.Exec("DELETE FROM videos WHERE Filename = (?)", vod["filename"])
+			vodTx.Exec("DELETE FROM videos WHERE Filename = (?)", vod)
 		}
 
-		_, size, err = folderSize(VODPATH)
+		size, err = folderSize(VODPATH)
 
 		if err != nil {
 			slog.Error("Failed to get VOD folder size", "error", err.Error())
 			return err
 		}
 
+		// if vod folder still exceeds limit after deleting expired vods, send old unfavorited vods to the trash
+		rows, err = db.Query(
+			`SELECT Filename 
+			FROM 'videos' 
+			WHERE Filename NOT IN (SELECT Filename FROM 'favorites') 
+			ORDER BY Filename ASC;`,
+		)
+
+		if err != nil {
+			slog.Error("Failed to query for VODs", "error", err.Error())
+			return err
+		}
+
+		vods := []string{}
+
+		for rows.Next() {
+			var filename string
+
+			err := rows.Scan(&filename)
+
+			if err != nil {
+				slog.Error("Failed to scan query", "error", err.Error())
+				return err
+			}
+
+			vods = append(vods, filename)
+		}
+
+		if err := rows.Err(); err != nil {
+			slog.Error("Encountered an error after scanning VOD rows", "error", err.Error())
+			return err
+		}
+
 		if size >= sizeLimit {
-			toDelete := []string{}
 			anticipatedSize := size
 
 			for _, vod := range vods {
-				if !slices.Contains(vodFavorites, vod.filename) {
-					toDelete = append(toDelete, vod.filename)
-					anticipatedSize -= vod.size
+				path := fmt.Sprintf("%s%s", VODPATH, vod)
+				info, err := os.Stat(path)
 
-					vodTx.Exec(`
-						UPDATE videos
-						SET Status = (?)
-						WHERE Filename = (?)
-					`, "Expires", vod.filename)
+				if err != nil {
+					slog.Error("Failed to find VOD information", "error", err.Error())
+					return err
+				}
 
-					if anticipatedSize <= sizeLimit {
-						slog.Info(
-							"Added VOD as a candidate for deletion",
-							"file", vod.filename,
-							"folderSizePostDeletion", fmt.Sprintf("%.3f GB", anticipatedSize),
-						)
+				fileSize := float64(info.Size()) / (1 << 30)
 
-						break
-					}
+				slog.Debug("File size", "vod", vod, "size", fmt.Sprintf("%.3f GB", fileSize))
+
+				anticipatedSize -= fileSize
+
+				vodTx.Exec(
+					`UPDATE videos
+					SET Status = (?)
+					WHERE Filename = (?)`,
+					"Expires", vod,
+				)
+
+				slog.Debug(
+					"Added VOD as a candidate for deletion",
+					"file", vod,
+					"folderSizePostDeletion", fmt.Sprintf("%.3f GB", anticipatedSize),
+				)
+
+				if anticipatedSize <= sizeLimit {
+					slog.Info(
+						"Finished adding VODs as candidates for deletion in 7 days",
+						"folderSizePostDeletion", fmt.Sprintf("%.3f GB", anticipatedSize),
+					)
+
+					break
 				}
 			}
 		}
@@ -567,7 +588,8 @@ func AutoDelete() error {
 	}
 
 	// automatically clean up clips and their thumbnails
-	rows, err = db.Query(`
+	// no max folder size for clips folder, so "active" clips aren't automatically put in the trash to save space
+	rows, err := db.Query(`
 		SELECT Filename, Thumbnail 
 		FROM clips
 		WHERE Status = (?) AND Expires <= date('now')

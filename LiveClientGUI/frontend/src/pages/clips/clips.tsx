@@ -118,7 +118,7 @@ export function DisplayClips({filter}) {
 
     if (clips) {
         return (
-            <TransitionGroup sx={{ display: 'flex', gap: 1, flexGrow: 1, flexWrap: 'wrap', alignItems: "center" }} component={Box}>
+            <TransitionGroup sx={{ display: 'flex', gap: 1, flexGrow: 1, flexWrap: 'wrap' }} component={Box}>
                 {
                     clips.map((clip) => (
                         <Fade key={clip.Filename}>
