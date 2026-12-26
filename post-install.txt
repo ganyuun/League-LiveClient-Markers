@@ -1,0 +1,13 @@
+Thank you for installing LiveClient!
+
+If you already have VODs saved, the first launch may take a while (the app is creating a database with your events). Please wait patiently!
+
+If you haven't used LiveClient before, please do the following:
+
+1. Open OBS
+2. Click Tools, then WebSocket Server Settings
+3. Click "Enable WebSocket Server", and make sure a password is set for your WebSocket
+4. Allow OBS through only private network firewalls (not public) when the Firewall prompt appears
+5. Don't close OBS, just minimize it so that it runs in the background (OBS is used to determine if League is running)!
+
+Then, before trying out LiveClient in real games, make sure it works first by opening Practice Tool and killing a bot a couple times to save events! If the GUI pops up a little after you leave the game and the VOD appears on the homepage, the app is working correctly.

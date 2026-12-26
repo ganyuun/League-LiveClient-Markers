@@ -9,6 +9,7 @@ build/
 dist/
 _internal/
 .venv/
+InnoSetup_Output/
 events.csv
 log.txt
 autoDel.ps1
